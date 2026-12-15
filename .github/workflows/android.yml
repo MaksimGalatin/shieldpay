@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - uses: actions/setup-java@v4
         with:
@@ -23,7 +23,7 @@ jobs:
           java-version: "17"
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: node --test tests/
+      - run: node --test tests/lib.test.ts
       - run: CI=1 npx expo prebuild -p android --no-install
       - name: build release APK (arm64 for Seeker, x86_64 for emulators)
         working-directory: android
