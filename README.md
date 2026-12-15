@@ -1,6 +1,6 @@
 # ShieldPay — tap-free crypto checkout on Seeker, with a payment guard
 
-**Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** MIT
+**Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** Apache-2.0
 
 ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 
