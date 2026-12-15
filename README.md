@@ -14,6 +14,12 @@ ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 
 It only makes sense on a phone: the camera reads the QR, the phone sits on the counter, and the wallet signs through Mobile Wallet Adapter.
 
+## Screenshots (v1.0.2, Android emulator)
+
+| Keyless till | Invoice with the CoinGecko rate | Scam request | The till's invoice, customer side |
+|---|---|---|---|
+| ![keyless till](docs/screenshots/1_keyless_till.png) | ![invoice](docs/screenshots/2_invoice_qr.png) | ![scam request](docs/screenshots/3_scam_request_blocked.png) | ![customer check](docs/screenshots/4_customer_check.png) |
+
 ## How Coingecko API is used
 
 - `GET https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin&vs_currencies=<fiat>` — the price of SOL (and USDC) in the shop's and the customer's currency, at invoice time and at scan time; shown with "Price data by CoinGecko".
@@ -27,6 +33,8 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 - `.skr` domain (`@solana-mobile/skr-domain`) and Seeker Genesis Token (`@solana-mobile/skr-genesis-token`) on mainnet.
 
 ## Build and run
+
+No keys are needed: `.env.example` is empty on purpose. The quickest way is the [v1.0.2 APK](https://github.com/MaksimGalatin/shieldpay/releases/tag/v1.0.2).
 
 ```bash
 npm install
