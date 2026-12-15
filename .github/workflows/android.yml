@@ -1,0 +1,40 @@
+# Сборка APK в облаке: Linux-раннер без ограничения Windows на длину пути. APK — в артефакт и в релиз.
+name: android
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: node --test tests/
+      - run: CI=1 npx expo prebuild -p android --no-install
+      - name: build release APK (arm64 for Seeker, x86_64 for emulators)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ShieldPay.apk && ls -la ShieldPay.apk && sha256sum ShieldPay.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShieldPay-apk
+          path: ShieldPay.apk
+      - name: attach to release on tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" ShieldPay.apk --title "ShieldPay ${GITHUB_REF_NAME}" --notes "Release APK built by GitHub Actions from this commit. Install on a Seeker or any Android 10+ phone with a Mobile Wallet Adapter wallet." || gh release upload "${GITHUB_REF_NAME}" ShieldPay.apk --clobber

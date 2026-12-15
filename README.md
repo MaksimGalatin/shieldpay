@@ -1,0 +1,45 @@
+# ShieldPay — tap-free crypto checkout on Seeker, with a payment guard
+
+**Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** MIT
+
+ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
+
+- **Receive** — a shop types the price in its own currency (USD, EUR, BRL, MXN, INR…). ShieldPay converts it to SOL with the **CoinGecko** price of that moment, shows a **Solana Pay QR** with a one-time reference and an invoice memo, and watches the chain until the payment lands. The invoice is **two-phase**: `RESERVED → CONFIRMED` once, or `EXPIRED` after 5 minutes; an hourly limit stops runaway invoicing.
+- **Pay** — a customer scans a QR with the **phone camera**. Before signing, ShieldPay shows the amount in the customer's own currency (CoinGecko), warns about a **first-time payee**, a **large amount**, a **token instead of SOL**, and **scam text** (seed phrase, "claim your airdrop"), then pays through **Mobile Wallet Adapter**.
+- **Merchant check** — a payment counts only if the transaction succeeded, **paid this exact address** (payee-swap check), **paid at least the invoice**, and **carries the invoice memo**; the same transaction cannot confirm two invoices.
+- **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key.
+- **Seeker-native** — the shop's **.skr** domain and a **Seeker Genesis Token** badge are shown on the receive screen.
+
+It only makes sense on a phone: the camera reads the QR, the phone sits on the counter, and the wallet signs through Mobile Wallet Adapter.
+
+## How Coingecko API is used
+
+- `GET https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin&vs_currencies=<fiat>` — the price of SOL (and USDC) in the shop's and the customer's currency, at invoice time and at scan time; shown with "Price data by CoinGecko".
+
+## How Solana is used
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect and sign-and-send.
+- **Solana Pay** transfer requests (`solana:<recipient>?amount=&reference=&memo=`), built and parsed strictly (no scientific notation, no negative amounts, base58 checks).
+- Payment: System `transfer` + the invoice `reference` as a read-only account + an SPL Memo instruction (`@solana/kit`, `@solana-program/system`, `@solana-program/memo`).
+- Verification: `getSignaturesForAddress(reference)` + `getTransaction` (jsonParsed) — payee, amount, memo, success.
+- `.skr` domain (`@solana-mobile/skr-domain`) and Seeker Genesis Token (`@solana-mobile/skr-genesis-token`) on mainnet.
+
+## Build and run
+
+```bash
+npm install
+npm run android                  # dev build on a device or emulator with a wallet (e.g. Fake Wallet / Phantom)
+cd android && ./gradlew assembleRelease   # release APK: android/app/build/outputs/apk/release/app-release.apk
+node --test tests/               # unit tests of the payment logic (no phone needed)
+```
+
+The APK is attached to the GitHub release. Default cluster: devnet (switch in Settings).
+
+## Limits, stated plainly
+
+- Payments are in SOL; a request for an SPL token is flagged and not paid by ShieldPay.
+- NFC tap-to-pay is not in this build.
+
+Built by Maksim Galatin (CODE Eternal LLC) for the CoinGecko × Superteam "Long Tail" hackathon, from 15 Dec 2026, on the official Solana Mobile template (its original README is kept as `TEMPLATE_README.md`).
+
+Price data by [CoinGecko](https://www.coingecko.com)
