@@ -8,6 +8,7 @@ ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 - **Pay** — a customer scans a QR with the **phone camera**. Before signing, ShieldPay shows the amount in the customer's own currency (CoinGecko), warns about a **first-time payee**, a **large amount**, a **token instead of SOL**, and **scam text** (seed phrase, "claim your airdrop"), then pays through **Mobile Wallet Adapter**.
 - **Merchant check** — a payment counts only if the transaction succeeded, **paid this exact address** (payee-swap check), **paid at least the invoice**, and **carries the invoice memo**; the same transaction cannot confirm two invoices.
 - **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key.
+- **Post-quantum sealing** — a receipt can be encrypted for one reader (an accountant) with **X25519 + ML-KEM-1024 (FIPS 203) → AES-256-GCM**; changing one byte makes it fail to open (unit-tested).
 - **Seeker-native** — the shop's **.skr** domain and a **Seeker Genesis Token** badge are shown on the receive screen.
 
 It only makes sense on a phone: the camera reads the QR, the phone sits on the counter, and the wallet signs through Mobile Wallet Adapter.
@@ -30,10 +31,10 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 npm install
 npm run android                  # dev build on a device or emulator with a wallet (e.g. Fake Wallet / Phantom)
 cd android && ./gradlew assembleRelease   # release APK: android/app/build/outputs/apk/release/app-release.apk
-node --test tests/               # unit tests of the payment logic (no phone needed)
+node --test tests/lib.test.ts    # unit tests of the payment logic and post-quantum sealing (Node 24, no phone needed)
 ```
 
-The APK is attached to the GitHub release. Default cluster: devnet (switch in Settings).
+The release APK is built by GitHub Actions (`.github/workflows/android.yml`, arm64-v8a for Seeker and x86_64 for emulators) and attached to the GitHub release. Default cluster: devnet (switch in Settings).
 
 ## Limits, stated plainly
 
