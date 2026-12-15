@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildPayUrl, parsePayUrl } from '../src/features/pay/lib/solana-pay.ts'
+import { buildPayUrl, isPayeeAddress, parsePayUrl } from '../src/features/pay/lib/solana-pay.ts'
 import { checkRequest } from '../src/features/pay/lib/guard.ts'
 import { tokenAmount, fetchQuote } from '../src/features/pay/lib/prices.ts'
 import { checkTx } from '../src/features/pay/lib/verify-payment.ts'
@@ -58,4 +58,14 @@ test('post-quantum receipt sealing: round trip, tamper, wrong key', () => {
   const bad = { ...env, ct: env.ct.slice(0, -2) + (env.ct.endsWith('00') ? '01' : '00') }
   assert.throws(() => openReceipt(bad, k))
   assert.throws(() => openReceipt(env, sealKeygen()))
+})
+
+test('keyless till accepts only a real 32-byte public address', () => {
+  assert.equal(isPayeeAddress('So11111111111111111111111111111111111111112'), true)
+  assert.equal(isPayeeAddress('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'), true)
+  assert.equal(isPayeeAddress('11111111111111111111111111111111'), true)
+  assert.equal(isPayeeAddress('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1'), false)
+  assert.equal(isPayeeAddress('z'.repeat(44)), false)
+  assert.equal(isPayeeAddress('0OIl' + 'a'.repeat(40)), false)
+  assert.equal(isPayeeAddress(''), false)
 })

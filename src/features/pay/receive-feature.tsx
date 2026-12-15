@@ -8,10 +8,10 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { confirm, expireOld, type Intent, loadIntents, reserve } from '@/features/pay/lib/intents'
+import { confirm, expireOld, type Intent, loadIntents, loadPayee, reserve, savePayee } from '@/features/pay/lib/intents'
 import { CG_ATTRIBUTION, fetchQuote, FIATS, type Fiat, guessFiat, tokenAmount } from '@/features/pay/lib/prices'
 import { signReceipt, type Receipt } from '@/features/pay/lib/receipt'
-import { buildPayUrl } from '@/features/pay/lib/solana-pay'
+import { buildPayUrl, isPayeeAddress } from '@/features/pay/lib/solana-pay'
 import { findPayment } from '@/features/pay/lib/verify-payment'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -33,7 +33,9 @@ export function ReceiveFeature() {
   const [status, setStatus] = useState<string>('')
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [history, setHistory] = useState<Intent[]>(loadIntents())
-  const account = wallet.account
+  const [payeeText, setPayeeText] = useState(loadPayee())
+  const watchOnly = !wallet.account && isPayeeAddress(payeeText) ? payeeText.trim() : null
+  const account = wallet.account ?? (watchOnly ? { address: watchOnly } : null)
   const genesis = useHasSeekerGenesisToken(account?.address as never)
   const skr = useGetPrimarySkrDomain(account?.address as never)
 
@@ -67,6 +69,11 @@ export function ReceiveFeature() {
       <ShellUiPage centered>
         <Text className="text-center text-base text-foreground">Connect the wallet that should receive payments.</Text>
         <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet</WalletUiConnectButton>
+        <Text className="mt-6 text-center text-sm text-muted">Or run a keyless till: paste the shop's public address. This phone will only watch the chain and never sign.</Text>
+        <TextInput value={payeeText} onChangeText={(v) => { setPayeeText(v); if (isPayeeAddress(v)) savePayee(v.trim()) }}
+          placeholder="Shop address (public key)" autoCapitalize="none" autoCorrect={false} accessibilityLabel="Shop public address"
+          className="w-full rounded-xl border border-border px-4 py-3 text-sm text-foreground" />
+        {payeeText && !isPayeeAddress(payeeText) ? <Text className="text-sm text-danger">This is not a Solana address.</Text> : null}
       </ShellUiPage>
     )
   }
@@ -86,7 +93,8 @@ export function ReceiveFeature() {
   return (
     <ShellUiPage>
       <View className="gap-2">
-        <Text className="text-xs text-muted">Receiving to {skr.data ?? `${account.address.slice(0, 4)}…${account.address.slice(-4)}`}{genesis.data ? ' · Seeker Genesis holder ✓' : ''}</Text>
+        <Text className="text-xs text-muted">Receiving to {skr.data ?? `${account.address.slice(0, 4)}…${account.address.slice(-4)}`}{genesis.data ? ' · Seeker Genesis holder ✓' : ''}{watchOnly ? ' · keyless till (watch-only)' : ''}</Text>
+        {watchOnly ? <Pressable onPress={() => { setPayeeText(''); savePayee('') }}><Text className="text-xs text-accent">Change address</Text></Pressable> : null}
         <View className="flex-row flex-wrap gap-2">
           {FIATS.slice(0, 8).map((f) => (
             <Pressable key={f} onPress={() => setFiat(f)} className={`rounded-full px-3 py-1 ${f === fiat ? 'bg-accent' : 'bg-surface'}`}>

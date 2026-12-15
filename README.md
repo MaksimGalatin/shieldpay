@@ -8,6 +8,7 @@ ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 - **Pay** — a customer scans a QR with the **phone camera**. Before signing, ShieldPay shows the amount in the customer's own currency (CoinGecko), warns about a **first-time payee**, a **large amount**, a **token instead of SOL**, and **scam text** (seed phrase, "claim your airdrop"), then pays through **Mobile Wallet Adapter**.
 - **Merchant check** — a payment counts only if the transaction succeeded, **paid this exact address** (payee-swap check), **paid at least the invoice**, and **carries the invoice memo**; the same transaction cannot confirm two invoices.
 - **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key.
+- **Keyless till** — the shop phone does not need a wallet at all: paste the shop's public address and the phone only watches the chain and never signs. A stolen till phone holds no keys and can move no money.
 - **Post-quantum sealing** — a receipt can be encrypted for one reader (an accountant) with **X25519 + ML-KEM-1024 (FIPS 203) → AES-256-GCM**; changing one byte makes it fail to open (unit-tested).
 - **Seeker-native** — the shop's **.skr** domain and a **Seeker Genesis Token** badge are shown on the receive screen.
 

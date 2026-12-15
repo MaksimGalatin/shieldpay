@@ -28,6 +28,14 @@ export function loadIntents(): Intent[] {
   }
 }
 
+// Касса без ключей: адрес получателя можно ввести вручную — телефон продавца тогда только смотрит в сеть и ничего не подписывает.
+export function loadPayee(): string {
+  return storage.getString('payee') ?? ''
+}
+export function savePayee(address: string) {
+  storage.set('payee', address)
+}
+
 function save(list: Intent[]) {
   storage.set(KEY, JSON.stringify(list.slice(0, 200)))
 }

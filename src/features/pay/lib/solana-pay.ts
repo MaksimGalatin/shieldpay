@@ -11,6 +11,19 @@ export interface PayRequest {
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
+/** Публичный адрес Solana: base58 и ровно 32 байта после разбора (длина строки одна ничего не доказывает). */
+export function isPayeeAddress(s: string): boolean {
+  const v = String(s).trim()
+  if (!B58.test(v)) return false
+  const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  let n = 0n
+  for (const c of v) n = n * 58n + BigInt(A.indexOf(c))
+  let bytes = 0
+  while (n > 0n) { n >>= 8n; bytes++ }
+  for (const c of v) { if (c === '1') bytes++; else break }
+  return bytes === 32
+}
+
 export function buildPayUrl(r: PayRequest): string {
   const q: string[] = []
   if (r.amount != null) q.push(`amount=${r.amount}`)
