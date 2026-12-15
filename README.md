@@ -28,6 +28,7 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 
 - Built from the official `expo-kit-wallet` template; native Android (Expo / React Native), no web view.
 - **Mobile Wallet Adapter** connects the customer's wallet and signs and sends the payment ([`pay-feature.tsx`](src/features/pay/pay-feature.tsx)); the shop can connect a wallet or stay keyless.
+- **Tested end to end on 15 Dec 2026** with the v1.0.2 APK, an Android emulator and Solana Mobile's Fake Wallet (v1, release 0.7.2) on devnet: invoice for 10 USD, connect, sign and send in the wallet, and the keyless till moved to CONFIRMED by itself with a signed receipt. The payment: [`2N7FeTAa…kqQm3`](https://explorer.solana.com/tx/2N7FeTAa4bh91WEnnhhXcUmUsmpFB8XW8fHF94gWncY54bMqooJj48bRhNYtkQfaCzpB9QgxqJ4Zac6XZ3NkqQm3?cluster=devnet). To repeat it, install the APK and the Fake Wallet, and keep the cluster on devnet (the default). Not tested yet: a physical Seeker.
 - **Seeker extras:** `.skr` domain of the shop and the **Seeker Genesis Token** check on the receive screen.
 - **Phone camera** reads the payment QR.
 
