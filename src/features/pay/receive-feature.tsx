@@ -33,8 +33,10 @@ export function ReceiveFeature() {
   const [status, setStatus] = useState<string>('')
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [history, setHistory] = useState<Intent[]>(loadIntents())
-  const [payeeText, setPayeeText] = useState(loadPayee())
-  const watchOnly = !wallet.account && isPayeeAddress(payeeText) ? payeeText.trim() : null
+  // Адрес принимается только по кнопке: при вводе с клавиатуры первые 43 знака тоже бывают верным адресом — чужим.
+  const [payeeText, setPayeeText] = useState('')
+  const [payee, setPayee] = useState(loadPayee())
+  const watchOnly = !wallet.account && isPayeeAddress(payee) ? payee : null
   const account = wallet.account ?? (watchOnly ? { address: watchOnly } : null)
   const genesis = useHasSeekerGenesisToken(account?.address as never)
   const skr = useGetPrimarySkrDomain(account?.address as never)
@@ -70,10 +72,16 @@ export function ReceiveFeature() {
         <Text className="text-center text-base text-foreground">Connect the wallet that should receive payments.</Text>
         <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet</WalletUiConnectButton>
         <Text className="mt-6 text-center text-sm text-muted">Or run a keyless till: paste the shop's public address. This phone will only watch the chain and never sign.</Text>
-        <TextInput value={payeeText} onChangeText={(v) => { setPayeeText(v); if (isPayeeAddress(v)) savePayee(v.trim()) }}
+        <TextInput value={payeeText} onChangeText={setPayeeText}
           placeholder="Shop address (public key)" autoCapitalize="none" autoCorrect={false} accessibilityLabel="Shop public address"
           className="w-full rounded-xl border border-border px-4 py-3 text-sm text-foreground" />
-        {payeeText && !isPayeeAddress(payeeText) ? <Text className="text-sm text-danger">This is not a Solana address.</Text> : null}
+        {payeeText && !isPayeeAddress(payeeText) ? <Text className="text-sm text-danger">This is not a complete Solana address yet.</Text> : null}
+        {isPayeeAddress(payeeText) ? (
+          <>
+            <Text className="text-center text-sm text-foreground">Compare every character with the shop's wallet:{'\n'}{payeeText.trim()}</Text>
+            <Button onPress={() => { const v = payeeText.trim(); savePayee(v); setPayee(v) }}><Button.Label>Use this address</Button.Label></Button>
+          </>
+        ) : null}
       </ShellUiPage>
     )
   }
@@ -94,7 +102,7 @@ export function ReceiveFeature() {
     <ShellUiPage>
       <View className="gap-2">
         <Text className="text-xs text-muted">Receiving to {skr.data ?? `${account.address.slice(0, 4)}…${account.address.slice(-4)}`}{genesis.data ? ' · Seeker Genesis holder ✓' : ''}{watchOnly ? ' · keyless till (watch-only)' : ''}</Text>
-        {watchOnly ? <Pressable onPress={() => { setPayeeText(''); savePayee('') }}><Text className="text-xs text-accent">Change address</Text></Pressable> : null}
+        {watchOnly ? <Pressable onPress={() => { setPayeeText(''); setPayee(''); savePayee('') }}><Text className="text-xs text-accent">Change address</Text></Pressable> : null}
         <View className="flex-row flex-wrap gap-2">
           {FIATS.slice(0, 8).map((f) => (
             <Pressable key={f} onPress={() => setFiat(f)} className={`rounded-full px-3 py-1 ${f === fiat ? 'bg-accent' : 'bg-surface'}`}>

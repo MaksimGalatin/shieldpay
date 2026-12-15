@@ -69,3 +69,9 @@ test('keyless till accepts only a real 32-byte public address', () => {
   assert.equal(isPayeeAddress('0OIl' + 'a'.repeat(40)), false)
   assert.equal(isPayeeAddress(''), false)
 })
+
+test('a typed prefix can itself be a valid address, so the till must wait for an explicit confirm', () => {
+  const full = 'ChU4RC9TLpUEGLE7v4X1eMSDa4coso93VDZcrqTSdYZu'
+  assert.equal(isPayeeAddress(full), true)
+  assert.equal(isPayeeAddress(full.slice(0, -1)), true) // именно поэтому автопереключение по мере ввода запрещено
+})
