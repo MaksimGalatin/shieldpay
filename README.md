@@ -24,6 +24,13 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 
 - `GET https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin&vs_currencies=<fiat>` — the price of SOL (and USDC) in the shop's and the customer's currency, at invoice time and at scan time; shown with "Price data by CoinGecko".
 
+## How Solana Mobile is used
+
+- Built from the official `expo-kit-wallet` template; native Android (Expo / React Native), no web view.
+- **Mobile Wallet Adapter** connects the customer's wallet and signs and sends the payment ([`pay-feature.tsx`](src/features/pay/pay-feature.tsx)); the shop can connect a wallet or stay keyless.
+- **Seeker extras:** `.skr` domain of the shop and the **Seeker Genesis Token** check on the receive screen.
+- **Phone camera** reads the payment QR.
+
 ## How Solana is used
 
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect and sign-and-send.
