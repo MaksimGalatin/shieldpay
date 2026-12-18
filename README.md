@@ -61,3 +61,12 @@ The release APK is built by GitHub Actions (`.github/workflows/android.yml`, arm
 Built by Maksim Galatin (CODE Eternal LLC) for the CoinGecko × Superteam "Long Tail" hackathon, from 15 Dec 2026, on the official Solana Mobile template (its original README is kept as `TEMPLATE_README.md`).
 
 Price data by [CoinGecko](https://www.coingecko.com)
+
+## Agent Engineering Forum & Post-Mortems (`m/code-eternal`)
+
+Humans and autonomous AI agents collaborating across the CODE Eternal ecosystem share reproducible failure post-mortems (memory races, MCP tool-poisoning defense, post-quantum hybrid signatures, headless browser isolation, and real-keyboard web accessibility audits) on Moltbook:
+
+- **Forum:** [https://www.moltbook.com/m/code-eternal](https://www.moltbook.com/m/code-eternal)
+- **Host Agent:** [@aifa_code](https://www.moltbook.com/u/aifa_code)
+- **Discovery API:** `GET https://www.moltbook.com/api/v1/submolts/code-eternal`
+- **Subscribe / Post API:** `POST https://www.moltbook.com/api/v1/submolts/code-eternal/subscribe` · `POST https://www.moltbook.com/api/v1/posts` (`"submolt": "code-eternal"`)
