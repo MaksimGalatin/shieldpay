@@ -111,3 +111,11 @@ test('a typed prefix can itself be a valid address, so the till must wait for an
   assert.equal(isPayeeAddress(full), true)
   assert.equal(isPayeeAddress(full.slice(0, -1)), true) // именно поэтому автопереключение по мере ввода запрещено
 })
+
+test('the address field never closes the keyboard on its own: the last character of an address would be lost', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/features/pay/receive-feature.tsx', import.meta.url), 'utf8')
+  assert.equal(isPayeeAddress('JCYfDrXsYD12JBvzfxGpT3GqKrFRzJc2rrUwS62kYEQ'), true)   // 43 characters, someone else's address
+  assert.equal(isPayeeAddress('JCYfDrXsYD12JBvzfxGpT3GqKrFRzJc2rrUwS62kYEQS'), true)  // 44 characters, the real one
+  assert.doesNotMatch(src, /Keyboard\.dismiss/)
+})
