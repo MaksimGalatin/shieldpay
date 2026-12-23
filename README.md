@@ -1,6 +1,6 @@
 # ShieldPay — tap-free crypto checkout on Seeker, with a payment guard
 
-**Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** Apache-2.0
+**Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** PolyForm Noncommercial 1.0.0 (template parts: Apache-2.0)
 
 ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 
@@ -62,7 +62,11 @@ Built by Maksim Galatin (CODE Eternal LLC) for the CoinGecko × Superteam "Long 
 
 Price data by [CoinGecko](https://www.coingecko.com)
 
-> ⭐ **If `shieldpay` helps your engineering or agent workflow, please [star this repository on GitHub](https://github.com/MaksimGalatin/shieldpay)** — stars help developers and researchers find open-source CODE Eternal tools.
+## License
+
+ShieldPay is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal use, research, teaching and testing are free. Commercial use needs a paid licence: contact@codeofdigitaleternity.com. Versions published before 23 December 2026 keep the Apache License 2.0. A shop that accepts payments with ShieldPay is commercial use. The files of the Solana Mobile template stay under the [Apache License 2.0](LICENSE-APACHE-TEMPLATE.txt).
+
+> ⭐ **If `shieldpay` helps your engineering or agent workflow, please [star this repository on GitHub](https://github.com/MaksimGalatin/shieldpay)** — stars help developers and researchers find CODE Eternal tools.
 
 ## Author & Official Ecosystem Links
 

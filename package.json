@@ -1,5 +1,6 @@
 {
   "name": "shieldpay",
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
