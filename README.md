@@ -1,5 +1,7 @@
 # ShieldPay — tap-free crypto checkout on Seeker, with a payment guard
 
+> **Commercial use is paid.** This project is free only for personal, non-commercial use. Any business use needs a paid written licence from CODE Eternal LLC, for example taking payments in a shop or a service. Write to contact@codeofdigitaleternity.com with your company name and what you want to use it for. [Licence text](LICENSE)
+
 **Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** PolyForm Noncommercial 1.0.0 (template parts: Apache-2.0)
 
 ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
@@ -7,14 +9,20 @@ ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 - **Receive** — a shop types the price in its own currency (USD, EUR, BRL, MXN, INR…). ShieldPay converts it to SOL with the **CoinGecko** price of that moment, shows a **Solana Pay QR** with a one-time reference and an invoice memo, and watches the chain until the payment lands. The invoice is **two-phase**: `RESERVED → CONFIRMED` once, or `EXPIRED` after 5 minutes; an hourly limit stops runaway invoicing.
 - **Pay** — a customer scans a QR with the **phone camera**. Before signing, ShieldPay shows the amount in the customer's own currency (CoinGecko), warns about a **first-time payee**, a **large amount**, a **token instead of SOL**, and **scam text** (seed phrase, "claim your airdrop"), then pays through **Mobile Wallet Adapter**.
 - **Merchant check** — a payment counts only if the transaction succeeded, **paid this exact address** (payee-swap check), **paid at least the invoice**, and **carries the invoice memo**; the same transaction cannot confirm two invoices.
-- **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key. The signing key is kept in the phone's secure storage (Android Keystore) — in the source since 22 Dec 2026, not yet in the v1.0.2 APK.
+- **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key. The signing key is kept in the phone's secure storage (Android Keystore) since v1.0.3.
 - **Keyless till** — the shop phone does not need a wallet at all: paste the shop's public address and the phone only watches the chain and never signs. A stolen till phone holds no keys and can move no money.
 - **Post-quantum sealing** — a receipt can be encrypted for one reader (an accountant) with **X25519 + ML-KEM-1024 (FIPS 203) → AES-256-GCM**; changing one byte makes it fail to open (unit-tested). This is a library function ([`seal.ts`](src/features/pay/lib/seal.ts)); the app has no button for it yet.
 - **Seeker-native** — the shop's **.skr** domain and a **Seeker Genesis Token** badge are shown on the receive screen.
 
 It only makes sense on a phone: the camera reads the QR, the phone sits on the counter, and the wallet signs through Mobile Wallet Adapter.
 
-## Screenshots (v1.0.2, Android emulator)
+## Screenshots (Android emulator)
+
+![v1.0.3: the shop address above the keyboard, the payment, the confirmed invoice](docs/screenshots/5_v103_paid.png)
+
+*v1.0.3, 23 Dec 2026: the shop address stays visible above the keyboard, the customer pays, the till confirms by itself.*
+
+The same flow in v1.0.2:
 
 | Keyless till | Invoice with the CoinGecko rate | Scam request | The till's invoice, customer side |
 |---|---|---|---|
@@ -28,7 +36,8 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 
 - Built from the official `expo-kit-wallet` template; native Android (Expo / React Native), no web view.
 - **Mobile Wallet Adapter** connects the customer's wallet and signs and sends the payment ([`pay-feature.tsx`](src/features/pay/pay-feature.tsx)); the shop can connect a wallet or stay keyless.
-- **Tested end to end on 15 Dec 2026** with the v1.0.2 APK, an Android emulator and Solana Mobile's Fake Wallet (v1, release 0.7.2) on devnet: invoice for 10 USD, connect, sign and send in the wallet, and the keyless till moved to CONFIRMED by itself with a signed receipt. The payment: [`2N7FeTAa…kqQm3`](https://explorer.solana.com/tx/2N7FeTAa4bh91WEnnhhXcUmUsmpFB8XW8fHF94gWncY54bMqooJj48bRhNYtkQfaCzpB9QgxqJ4Zac6XZ3NkqQm3?cluster=devnet). To repeat it, install the APK and the Fake Wallet, and keep the cluster on devnet (the default). Not tested yet: a physical Seeker.
+- **Tested end to end on 23 Dec 2026** with the v1.0.3 APK on an Android emulator with the Fake Wallet on devnet: invoice for 4 USD, connect, sign, send, till CONFIRMED, receipt signed. The payment: [`36PX44fc…TXpASf`](https://explorer.solana.com/tx/36PX44fcJLZ4nwJtAadiQVzufvrT8t2ru1VXVwcLmRYRdJVdQAFb8c4m3rKfEQVsvRTAa71k9sQdB3EkSqTXpASf?cluster=devnet).
+- **The first full test, 15 Dec 2026,** with the v1.0.2 APK, an Android emulator and Solana Mobile's Fake Wallet (v1, release 0.7.2) on devnet: invoice for 10 USD, connect, sign and send in the wallet, and the keyless till moved to CONFIRMED by itself with a signed receipt. The payment: [`2N7FeTAa…kqQm3`](https://explorer.solana.com/tx/2N7FeTAa4bh91WEnnhhXcUmUsmpFB8XW8fHF94gWncY54bMqooJj48bRhNYtkQfaCzpB9QgxqJ4Zac6XZ3NkqQm3?cluster=devnet). To repeat it, install the APK and the Fake Wallet, and keep the cluster on devnet (the default). Not tested yet: a physical Seeker.
 - **Seeker extras:** `.skr` domain of the shop and the **Seeker Genesis Token** check on the receive screen.
 - **Phone camera** reads the payment QR.
 
@@ -42,7 +51,7 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 
 ## Build and run
 
-No keys are needed: `.env.example` is empty on purpose. The quickest way is the [v1.0.2 APK](https://github.com/MaksimGalatin/shieldpay/releases/tag/v1.0.2).
+No keys are needed: `.env.example` is empty on purpose. The quickest way is the [v1.0.3 APK](https://github.com/MaksimGalatin/shieldpay/releases/tag/v1.0.3).
 
 ```bash
 npm install
