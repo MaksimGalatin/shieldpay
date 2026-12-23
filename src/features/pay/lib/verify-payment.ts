@@ -5,6 +5,8 @@ export interface Check {
   signature?: string
   reasons: string[]
   received?: number
+  /** Время блока, мс: по нему видно, успел ли покупатель до срока счёта. */
+  paidAt?: number
 }
 
 async function rpc<T>(url: string, method: string, params: unknown[], fetchFn: typeof fetch = fetch): Promise<T> {
@@ -15,21 +17,25 @@ async function rpc<T>(url: string, method: string, params: unknown[], fetchFn: t
 }
 
 interface ParsedTx {
+  blockTime?: number | null
   meta: { err: unknown; preBalances: number[]; postBalances: number[]; logMessages?: string[] } | null
   transaction: { message: { accountKeys: ({ pubkey: string } | string)[] } }
 }
 
 export async function findPayment(rpcUrl: string, reference: string, payee: string, amountSol: number, memo: string, fetchFn: typeof fetch = fetch): Promise<Check> {
-  const sigs = await rpc<{ signature: string; err: unknown }[]>(rpcUrl, 'getSignaturesForAddress', [reference, { limit: 5 }], fetchFn)
+  const sigs = await rpc<{ signature: string; err: unknown }[]>(rpcUrl, 'getSignaturesForAddress', [reference, { limit: 100, commitment: 'confirmed' }], fetchFn)
   if (!sigs.length) return { ok: false, reasons: ['not paid yet'] }
-  for (const s of sigs) {
+  // Ключ reference виден всем в QR: чужая или неудачная транзакция с ним не должна заслонять настоящую оплату,
+  // поэтому просматриваются все, а не первая. Старые — первыми: оплата обычно раньше мусора.
+  let last: Check = { ok: false, reasons: ['transaction not readable yet'] }
+  for (const s of sigs.filter((x) => !x.err).reverse().slice(0, 25)) {
     const tx = await rpc<ParsedTx | null>(rpcUrl, 'getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }], fetchFn)
     if (!tx || !tx.meta) continue
     const res = checkTx(tx, payee, amountSol, memo)
-    if (res.ok) return { ...res, signature: s.signature }
-    return { ...res, signature: s.signature }
+    last = { ...res, signature: s.signature, paidAt: tx.blockTime ? tx.blockTime * 1000 : undefined }
+    if (res.ok) return last
   }
-  return { ok: false, reasons: ['transaction not readable yet'] }
+  return last
 }
 
 export function checkTx(tx: ParsedTx, payee: string, amountSol: number, memo: string): Check {
@@ -40,7 +46,8 @@ export function checkTx(tx: ParsedTx, payee: string, amountSol: number, memo: st
   if (i < 0) return { ok: false, reasons: ['payee swap: this transaction does not pay your address'] }
   const received = (tx.meta.postBalances[i] - tx.meta.preBalances[i]) / 1e9
   if (received + 1e-9 < amountSol) reasons.push(`underpaid: received ${received} SOL, invoice ${amountSol} SOL`)
-  const logs = (tx.meta.logMessages ?? []).join('\n')
-  if (memo && !logs.includes(memo)) reasons.push('memo with the invoice number is missing')
+  // Номер счёта целиком: «ShieldPay ab1» не засчитывается по memo «ShieldPay ab12».
+  const whole = (line: string) => line.split(memo).slice(1).some((rest) => !/^[A-Za-z0-9]/.test(rest))
+  if (memo && !(tx.meta.logMessages ?? []).some(whole)) reasons.push('memo with the invoice number is missing')
   return { ok: reasons.length === 0, reasons: reasons.length ? reasons : ['paid in full to your address'], received }
 }

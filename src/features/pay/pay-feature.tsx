@@ -30,7 +30,7 @@ const known = (): string[] => JSON.parse(book.getString('known') ?? '[]') as str
 
 export function PayFeature() {
   const wallet = useMobileWallet()
-  const { client } = useAppCluster()
+  const { client, cluster } = useAppCluster()
   const [perm, requestPerm] = useCameraPermissions()
   const [scanning, setScanning] = useState(false)
   const [text, setText] = useState('')
@@ -52,6 +52,8 @@ export function PayFeature() {
 
   const pay = async () => {
     if (!wallet.account || !req || req.amount == null) return
+    // Ещё раз перед подписью: запрос токена или опасный запрос не превращается в перевод SOL.
+    if (!checkRequest(req, quote, known()).payable) { setMsg('Payment not sent: this request cannot be paid here.'); return }
     try {
       const { context: { slot }, value: bh } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
       const signer = wallet.getTransactionSigner(wallet.account.address, slot)
@@ -90,12 +92,13 @@ export function PayFeature() {
           <View className={`rounded-xl px-3 py-2 ${color}`}>
             <Text className="text-lg font-bold text-white">{check.level === 'danger' ? 'DANGER — do not pay' : check.level === 'careful' ? 'CAREFUL — read before paying' : 'Looks right'}</Text>
           </View>
-          <Text className="text-2xl font-bold text-foreground">{req.amount ?? '?'} SOL{check.fiatTotal != null && quote ? ` ≈ ${check.fiatTotal} ${quote.fiat.toUpperCase()}` : ''}</Text>
+          <Text className="text-2xl font-bold text-foreground">{req.amount ?? '?'} {req.splToken ? `token ${req.splToken.slice(0, 4)}…${req.splToken.slice(-4)}` : 'SOL'}{check.fiatTotal != null && quote ? ` ≈ ${check.fiatTotal} ${quote.fiat.toUpperCase()}` : ''}</Text>
           <Text className="text-sm text-muted">to {req.recipient.slice(0, 6)}…{req.recipient.slice(-6)}{req.label ? ` · ${req.label}` : ''}</Text>
+          <Text className="text-xs text-muted">Network: {cluster.label}</Text>
           {check.reasons.map((r) => <Text key={r} className="text-sm text-foreground">• {r}</Text>)}
           {quote ? <Text className="text-xs text-muted">{CG_ATTRIBUTION}</Text> : null}
           {wallet.account ? (
-            check.level !== 'danger' ? <Button onPress={pay}><Button.Label>Pay with my wallet</Button.Label></Button> : null
+            check.payable ? <Button onPress={pay}><Button.Label>Pay with my wallet</Button.Label></Button> : null
           ) : (
             <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet to pay</WalletUiConnectButton>
           )}

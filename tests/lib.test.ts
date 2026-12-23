@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { buildPayUrl, isPayeeAddress, parsePayUrl } from '../src/features/pay/lib/solana-pay.ts'
 import { checkRequest } from '../src/features/pay/lib/guard.ts'
 import { tokenAmount, fetchQuote } from '../src/features/pay/lib/prices.ts'
-import { checkTx } from '../src/features/pay/lib/verify-payment.ts'
+import { checkTx, findPayment } from '../src/features/pay/lib/verify-payment.ts'
+import { signReceipt, verifyReceipt } from '../src/features/pay/lib/receipt.ts'
 
 const A = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
 const R = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
@@ -46,6 +47,41 @@ test('merchant check: payee swap, underpay, memo, failed tx', () => {
   assert.match(checkTx(tx(['P', A], [5e9, 0], [4.9e9, 0.1e9], [memo]), A, 0.2, memo).reasons[0], /underpaid/)
   assert.match(checkTx(tx(['P', A], [5e9, 0], [4.8e9, 0.2e9], []), A, 0.2, memo).reasons.join(), /memo/)
   assert.equal(checkTx(tx(['P', A], [5e9, 0], [4.8e9, 0.2e9], [memo], { InstructionError: 1 }), A, 0.2, memo).ok, false)
+})
+
+test('a token request or a request without an amount is never payable in SOL', () => {
+  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, at: 0 }
+  const token = checkRequest({ recipient: A, amount: 100, splToken: R }, q, [A])
+  assert.equal(token.payable, false); assert.equal(token.level, 'danger'); assert.equal(token.fiatTotal, undefined)
+  assert.equal(checkRequest({ recipient: A }, q, [A]).payable, false)
+  assert.equal(checkRequest({ recipient: A, amount: 0 }, q, [A]).payable, false)
+  assert.equal(checkRequest({ recipient: A, amount: 0.1 }, q, []).payable, true)
+  assert.throws(() => parsePayUrl(`solana:${A}?amount=1&amount=9`), /twice/)
+})
+
+test('junk transactions with the same reference do not hide the real payment', async () => {
+  const memo = 'ShieldPay ab12'
+  const tx = (to: string, lamports: number, log: string) => ({ blockTime: 1_800_000_000, meta: { err: null, preBalances: [5e9, 0], postBalances: [5e9 - lamports, lamports], logMessages: [log] },
+    transaction: { message: { accountKeys: [{ pubkey: 'P' }, { pubkey: to }] } } })
+  const chain: Record<string, unknown> = { junk1: tx(R, 1, 'x'), junk2: tx(A, 1, 'x'), real: tx(A, 0.2e9, `Program log: Memo (len 14): "${memo}"`) }
+  const rpc = (order: string[]) => (async (_u: unknown, o: { body: string }) => {
+    const { method, params } = JSON.parse(o.body)
+    return { json: async () => ({ result: method === 'getSignaturesForAddress' ? order.map((s) => ({ signature: s, err: s === 'failed' ? {} : null })) : chain[params[0]] }) }
+  }) as unknown as typeof fetch
+  for (const order of [['junk1', 'junk2', 'real'], ['real', 'junk2', 'failed', 'junk1']]) {
+    const r = await findPayment('http://x', 'ref', A, 0.2, memo, rpc(order))
+    assert.equal(r.ok, true); assert.equal(r.signature, 'real'); assert.equal(r.paidAt, 1_800_000_000_000)
+  }
+  assert.equal((await findPayment('http://x', 'ref', A, 0.2, memo, rpc(['junk1', 'junk2']))).ok, false)
+  assert.equal(checkTx(tx(A, 0.2e9, `"${memo}"`) as never, A, 0.2, 'ShieldPay ab1').ok, false)
+})
+
+test('a receipt is accepted only with the key the shop gave separately', () => {
+  const shop = signReceipt({ invoice: 'ab12', sol: 0.2 }, new Uint8Array(32).fill(1))
+  const forged = signReceipt({ invoice: 'ab12', sol: 0.2 }, new Uint8Array(32).fill(2))
+  assert.equal(verifyReceipt(shop, shop.public_key_hex), true)
+  assert.equal(verifyReceipt(forged, shop.public_key_hex), false)
+  assert.equal(verifyReceipt({ ...shop, body: { invoice: 'ab12', sol: 2 } }, shop.public_key_hex), false)
 })
 
 import { sealKeygen, sealReceipt, openReceipt } from '../src/features/pay/lib/seal.ts'

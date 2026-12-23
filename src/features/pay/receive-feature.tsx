@@ -11,12 +11,21 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { confirm, expireOld, type Intent, loadIntents, loadPayee, reserve, savePayee } from '@/features/pay/lib/intents'
 import { CG_ATTRIBUTION, fetchQuote, FIATS, type Fiat, guessFiat, tokenAmount } from '@/features/pay/lib/prices'
 import { signReceipt, type Receipt } from '@/features/pay/lib/receipt'
+import { receiptSeed } from '@/features/pay/lib/receipt-key'
 import { buildPayUrl, isPayeeAddress } from '@/features/pay/lib/solana-pay'
 import { findPayment } from '@/features/pay/lib/verify-payment'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
+
+const GRACE_MS = 30_000   // после срока ещё полминуты смотрим в сеть: оплата могла пройти в последнюю секунду
+
+function randomId(): string {
+  const b = new Uint8Array(6)
+  crypto.getRandomValues(b)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
 
 function randomAddress(): string {
   const b = new Uint8Array(32)
@@ -44,27 +53,35 @@ export function ReceiveFeature() {
   const url = useMemo(() => intent && buildPayUrl({ recipient: intent.payee, amount: intent.amount, reference: [intent.reference],
     label: 'ShieldPay', message: `${intent.fiatAmount} ${intent.fiat.toUpperCase()}`, memo: `ShieldPay ${intent.id}` }), [intent])
 
+  // Счёт живёт в той сети, где выставлен: в другой сети оплату не ищем и не засчитываем.
+  const otherNetwork = !!intent?.cluster && intent.cluster !== cluster.id
+
   useEffect(() => {
-    if (!intent || intent.state !== 'RESERVED') return
+    if (!intent || intent.state !== 'RESERVED' || otherNetwork) return
+    let busy = false
     const t = setInterval(async () => {
-      if (Date.now() > intent.expires) {
-        const list = expireOld(); setHistory(list); setIntent({ ...intent, state: 'EXPIRED' }); setStatus('Expired: ask the customer to scan a new invoice.')
-        return
-      }
+      if (busy) return
+      busy = true
       try {
         const r = await findPayment(cluster.url, intent.reference, intent.payee, intent.amount, `ShieldPay ${intent.id}`)
         if (r.ok && r.signature) {
-          const done = confirm(intent.id, r.signature)
+          const done = confirm(intent.id, r.signature, cluster.id, r.paidAt)
           setIntent(done); setHistory(loadIntents())
-          setReceipt(signReceipt({ invoice: done.id, payee: done.payee, sol: done.amount, fiat: `${done.fiatAmount} ${done.fiat}`, signature: r.signature, cluster: cluster.id, paid_at: new Date().toISOString() }))
+          setReceipt(signReceipt({ invoice: done.id, payee: done.payee, sol: done.amount, fiat: `${done.fiatAmount} ${done.fiat}`, signature: r.signature, cluster: cluster.id, paid_at: new Date(r.paidAt ?? Date.now()).toISOString() }, receiptSeed()))
           setStatus('Paid in full to your address.')
+          return
+        }
+        if (Date.now() > intent.expires + GRACE_MS) {
+          const list = expireOld(); setHistory(list); setIntent({ ...intent, state: 'EXPIRED' }); setStatus('Expired: ask the customer to scan a new invoice.')
         } else if (r.signature) setStatus(r.reasons.join('; '))
       } catch (e) {
         setStatus('Waiting for payment… (' + String((e as Error).message).slice(0, 60) + ')')
+      } finally {
+        busy = false
       }
     }, 3000)
     return () => clearInterval(t)
-  }, [intent, cluster])
+  }, [intent, cluster, otherNetwork])
 
   if (!account) {
     return (
@@ -91,7 +108,7 @@ export function ReceiveFeature() {
       const fiatAmount = Number(amount)
       if (!(fiatAmount > 0)) throw new Error('enter an amount')
       const q = await fetchQuote(fiat)
-      const it = reserve({ id: Math.random().toString(36).slice(2, 10), payee: account.address, token: 'SOL', amount: tokenAmount(fiatAmount, q.sol), fiat, fiatAmount, reference: randomAddress() })
+      const it = reserve({ id: randomId(), cluster: cluster.id, payee: account.address, token: 'SOL', amount: tokenAmount(fiatAmount, q.sol), fiat, fiatAmount, reference: randomAddress() })
       setIntent(it); setReceipt(null); setStatus(`1 SOL = ${q.sol} ${fiat.toUpperCase()} · ${CG_ATTRIBUTION}`); setHistory(loadIntents())
     } catch (e) {
       setStatus((e as Error).message)
@@ -119,7 +136,7 @@ export function ReceiveFeature() {
           <Text className="text-lg font-bold text-foreground">{intent.fiatAmount} {intent.fiat.toUpperCase()} = {intent.amount} SOL</Text>
           {intent.state === 'RESERVED' ? <View className="rounded-xl bg-white p-3"><QRCode value={url} size={230} /></View> : null}
           <Text className={`text-base font-semibold ${intent.state === 'CONFIRMED' ? 'text-success' : intent.state === 'EXPIRED' ? 'text-danger' : 'text-foreground'}`}>{intent.state}</Text>
-          <Text className="text-center text-sm text-muted">{status}</Text>
+          <Text className="text-center text-sm text-muted">{otherNetwork ? `This invoice is on ${intent.cluster}. Switch the network back to see the payment.` : status}</Text>
           {receipt ? <Text className="text-center text-xs text-muted">ML-DSA-87 signed receipt · sha256 {receipt.sha256.slice(0, 16)}…</Text> : null}
         </View>
       ) : status ? <Text className="text-sm text-muted">{status}</Text> : null}

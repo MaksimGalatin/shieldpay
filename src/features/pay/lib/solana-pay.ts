@@ -43,9 +43,12 @@ export function parsePayUrl(text: string): PayRequest {
   const [recipient, query = ''] = body.split('?')
   if (!B58.test(recipient)) throw new Error('recipient is not a Solana address')
   const out: PayRequest = { recipient, reference: [] }
+  const seen = new Set<string>()
   for (const part of query.split('&').filter(Boolean)) {
     const [k, v = ''] = part.split('=')
     const val = decodeURIComponent(v)
+    if (k !== 'reference' && seen.has(k)) throw new Error(`"${k}" is given twice`)
+    seen.add(k)
     if (k === 'amount') {
       if (!/^\d+(\.\d{1,9})?$/.test(val)) throw new Error('amount is not a plain positive number')
       out.amount = Number(val)

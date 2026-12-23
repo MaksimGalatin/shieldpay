@@ -11,6 +11,8 @@ export interface Intent {
   fiat: string
   fiatAmount: number
   reference: string
+  /** Сеть, в которой выставлен счёт: оплата в другой сети его не закрывает. У старых записей поля нет. */
+  cluster?: string
   created: number
   expires: number
   state: IntentState
@@ -48,18 +50,24 @@ export function expireOld(now = Date.now()): Intent[] {
 
 export function reserve(i: Omit<Intent, 'state' | 'created' | 'expires'>, ttlMs = 5 * 60_000, maxFiatPerHour = 2000, now = Date.now()): Intent {
   const list = expireOld(now)
-  const lastHour = list.filter((x) => x.state !== 'EXPIRED' && x.created > now - 3_600_000).reduce((s, x) => s + x.fiatAmount, 0)
+  // Счета бывают в разных валютах: складывать 2000 иен с 2000 долларов нельзя, другая валюта пересчитывается через SOL.
+  const price = i.fiatAmount / i.amount
+  const lastHour = list.filter((x) => x.state !== 'EXPIRED' && x.created > now - 3_600_000)
+    .reduce((s, x) => s + (x.fiat === i.fiat ? x.fiatAmount : x.amount * price), 0)
   if (lastHour + i.fiatAmount > maxFiatPerHour) throw new Error(`hourly limit: ${lastHour + i.fiatAmount} ${i.fiat} is above ${maxFiatPerHour}`)
   const it: Intent = { ...i, state: 'RESERVED', created: now, expires: now + ttlMs }
   save([it, ...list])
   return it
 }
 
-export function confirm(id: string, signature: string): Intent {
+/** `paidAt` — время блока. Оплата, прошедшая до срока, засчитывается, даже если телефон увидел её позже. */
+export function confirm(id: string, signature: string, cluster: string, paidAt = Date.now()): Intent {
   const list = expireOld()
   const it = list.find((x) => x.id === id)
   if (!it) throw new Error('unknown intent')
-  if (it.state !== 'RESERVED') throw new Error(`intent is ${it.state}: cannot be paid again`)
+  if (it.cluster && it.cluster !== cluster) throw new Error(`this invoice belongs to ${it.cluster}, not ${cluster}`)
+  if (it.state === 'CONFIRMED') throw new Error('intent is CONFIRMED: cannot be paid again')
+  if (paidAt > it.expires) throw new Error('paid after the invoice expired: check it with the customer')
   if (list.some((x) => x.signature === signature)) throw new Error('this transaction already paid another intent')
   const done = { ...it, state: 'CONFIRMED' as const, signature }
   save(list.map((x) => (x.id === id ? done : x)))

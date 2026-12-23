@@ -4,16 +4,18 @@ import type { Quote } from './prices'
 
 export interface PayCheck {
   level: 'ok' | 'careful' | 'danger'
+  /** false: ShieldPay cannot carry out this request at all, so there is no pay button. */
+  payable: boolean
   fiatTotal?: number
   reasons: string[]
 }
 
 export function checkRequest(req: PayRequest, quote: Quote | null, known: string[], maxFiat = 500): PayCheck {
   const reasons: string[] = []
-  let level: PayCheck['level'] = 'ok'
+  let level = 'ok' as PayCheck['level']
   const bump = (l: PayCheck['level']) => { if (l === 'danger' || (l === 'careful' && level === 'ok')) level = l }
-  if (req.amount == null) { bump('careful'); reasons.push('no amount in the request: you would type it yourself') }
-  if (req.splToken) { bump('careful'); reasons.push('this request asks for a token, not SOL: ShieldPay pays SOL only, check the token in your wallet') }
+  if (req.amount == null) { bump('careful'); reasons.push('no amount in the request: ask the shop for an invoice with an amount') }
+  if (req.splToken) { bump('danger'); reasons.push('this request asks for a token, not SOL: ShieldPay pays SOL only and will not pay it') }
   let fiatTotal: number | undefined
   if (req.amount != null && quote && !req.splToken) {
     fiatTotal = Math.round(req.amount * quote.sol * 100) / 100
@@ -23,5 +25,5 @@ export function checkRequest(req: PayRequest, quote: Quote | null, known: string
   const text = `${req.label ?? ''} ${req.message ?? ''} ${req.memo ?? ''}`.toLowerCase()
   if (/seed|private key|recovery phrase|airdrop|claim|verify your wallet/.test(text)) { bump('danger'); reasons.push('the request text asks for secrets or promises free tokens: a scam pattern') }
   if (!reasons.length) reasons.push('known recipient, plain SOL payment within your limit')
-  return { level, fiatTotal, reasons }
+  return { level, payable: level !== 'danger' && !req.splToken && req.amount != null && req.amount > 0, fiatTotal, reasons }
 }
