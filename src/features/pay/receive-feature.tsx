@@ -88,14 +88,14 @@ export function ReceiveFeature() {
       <ShellUiPage centered>
         <Text className="text-center text-base text-foreground">Connect the wallet that should receive payments.</Text>
         <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet</WalletUiConnectButton>
-        <Text className="mt-6 text-center text-sm text-muted">Or run a keyless till: paste the shop's public address. This phone will only watch the chain and never sign.</Text>
+        <Text className="mt-6 text-center text-sm text-muted">Or run a keyless till: paste the shop&apos;s public address. This phone will only watch the chain and never sign.</Text>
         <TextInput value={payeeText} onChangeText={setPayeeText}
           placeholder="Shop address (public key)" autoCapitalize="none" autoCorrect={false} accessibilityLabel="Shop public address"
           className="w-full rounded-xl border border-border px-4 py-3 text-sm text-foreground" />
         {payeeText && !isPayeeAddress(payeeText) ? <Text className="text-sm text-danger">This is not a complete Solana address yet.</Text> : null}
         {isPayeeAddress(payeeText) ? (
           <>
-            <Text className="text-center text-sm text-foreground">Compare every character with the shop's wallet:{'\n'}{payeeText.trim()}</Text>
+            <Text className="text-center text-sm text-foreground">Compare every character with the shop&apos;s wallet:{'\n'}{payeeText.trim()}</Text>
             <Button onPress={() => { const v = payeeText.trim(); savePayee(v); setPayee(v) }}><Button.Label>Use this address</Button.Label></Button>
           </>
         ) : null}
