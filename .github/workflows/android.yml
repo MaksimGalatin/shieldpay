@@ -33,6 +33,17 @@ jobs:
         with:
           name: ShieldPay-apk
           path: ShieldPay.apk
+      # The CI build is signed with the public React Native debug key: anyone could sign a fake update with it.
+      # Users get only an APK signed with the CODE Eternal key, outside GitHub. A tag never publishes the debug-signed file.
+      - name: refuse to publish a debug-signed APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$signer" verify --print-certs ShieldPay.apk | tee certs.txt
+          if grep -q "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" certs.txt; then
+            echo "::error::ShieldPay.apk is signed with the public debug key. Sign the artifact with the release key and attach it to the release by hand."
+            exit 1
+          fi
       - name: attach to release on tags
         if: startsWith(github.ref, 'refs/tags/v')
         env:

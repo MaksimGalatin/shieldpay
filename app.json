@@ -12,7 +12,7 @@
       ],
       "package": "com.codeeternal.shieldpay",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 1
+      "versionCode": 4
     },
     "experiments": {
       "reactCompiler": true,
@@ -61,6 +61,6 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "version": "1.0.2"
+    "version": "1.0.3"
   }
 }

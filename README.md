@@ -51,7 +51,7 @@ cd android && ./gradlew assembleRelease   # release APK: android/app/build/outpu
 node --test tests/lib.test.ts    # unit tests of the payment logic and post-quantum sealing (Node 24, no phone needed)
 ```
 
-The release APK is built by GitHub Actions (`.github/workflows/android.yml`, arm64-v8a for Seeker and x86_64 for emulators) and attached to the GitHub release. Default cluster: devnet (switch in Settings).
+The APK is built by GitHub Actions (`.github/workflows/android.yml`, arm64-v8a for Seeker and x86_64 for emulators). From v1.0.3 the released file is signed with the CODE Eternal release key, not with the public debug key that React Native ships. Check it with `apksigner verify --print-certs ShieldPay.apk`: the certificate SHA-256 must be `30e807252f54151d9a68beeb80ff8e5e12138fde91c9f571099971c6ce168dc2`. Versions 1.0.0–1.0.2 used the debug key, so Android asks you to uninstall them before installing 1.0.3. Default cluster: devnet (switch in Settings).
 
 ## Limits, stated plainly
 
