@@ -4,7 +4,7 @@ import { getAddressDecoder } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Button } from 'heroui-native/button'
 import { useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Keyboard, Pressable, Text, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -89,7 +89,7 @@ export function ReceiveFeature() {
         <Text className="text-center text-base text-foreground">Connect the wallet that should receive payments.</Text>
         <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet</WalletUiConnectButton>
         <Text className="mt-6 text-center text-sm text-muted">Or run a keyless till: paste the shop&apos;s public address. This phone will only watch the chain and never sign.</Text>
-        <TextInput value={payeeText} onChangeText={setPayeeText}
+        <TextInput value={payeeText} onChangeText={(v) => { setPayeeText(v); if (isPayeeAddress(v)) Keyboard.dismiss() }}
           placeholder="Shop address (public key)" autoCapitalize="none" autoCorrect={false} accessibilityLabel="Shop public address"
           className="w-full rounded-xl border border-border px-4 py-3 text-sm text-foreground" />
         {payeeText && !isPayeeAddress(payeeText) ? <Text className="text-sm text-danger">This is not a complete Solana address yet.</Text> : null}
