@@ -18,6 +18,12 @@ It only makes sense on a phone: the camera reads the QR, the phone sits on the c
 
 ## Screenshots (Android emulator)
 
+![v1.0.4: the till names the test network, a payment found after a lost wallet answer, a payment that was not made](docs/screenshots/6_v104_network_says.png)
+
+*v1.0.4, 24 Dec 2026: the till names the test network. The app was closed while the wallet was sending, and it still found the payment. When the wallet never answered, Pay came back only after the network could no longer accept the payment.*
+
+The payment in v1.0.3:
+
 ![v1.0.3: the shop address above the keyboard, the payment, the confirmed invoice](docs/screenshots/5_v103_paid.png)
 
 *v1.0.3, 23 Dec 2026: the shop address stays visible above the keyboard, the customer pays, the till confirms by itself.*
@@ -36,7 +42,9 @@ The same flow in v1.0.2:
 
 - Built from the official `expo-kit-wallet` template; native Android (Expo / React Native), no web view.
 - **Mobile Wallet Adapter** connects the customer's wallet and signs and sends the payment ([`pay-feature.tsx`](src/features/pay/pay-feature.tsx)); the shop can connect a wallet or stay keyless.
-- **Tested end to end on 23 Dec 2026** with the v1.0.3 APK on an Android emulator with the Fake Wallet on devnet: invoice for 4 USD, connect, sign, send, till CONFIRMED, receipt signed. The payment: [`36PX44fc…TXpASf`](https://explorer.solana.com/tx/36PX44fcJLZ4nwJtAadiQVzufvrT8t2ru1VXVwcLmRYRdJVdQAFb8c4m3rKfEQVsvRTAa71k9sQdB3EkSqTXpASf?cluster=devnet).
+- **Only the network says "Paid".** The wallet sends the payment itself, so silence is not a refusal. ShieldPay looks for the payment by the invoice reference and gives the Pay button back only when the network can no longer accept it.
+- **Tested end to end on 24 Dec 2026** with the v1.0.4 APK, installed over v1.0.3, on an Android 15 emulator with the Fake Wallet on devnet: invoice for 4 USD, connect, sign, send, till CONFIRMED. The payment: [`TwzpJkeh…`](https://explorer.solana.com/tx/TwzpJkehWsM24FMkGcV8qjXwsHr1McZXgkRzFRwJoiPQ5bDnYmYuoPDohZZQ6sk2jytqBf8aM4EfRdtkCvL9eXw?cluster=devnet). A payment whose wallet answer was lost: [`22EdD3YG…`](https://explorer.solana.com/tx/22EdD3YGccf4dBtmzzJCFAA3PjMw8UvHYosNN4yaqKiEvPvSNQ51sCaU1TUiTDPvtSZXjyWLLvZjRUdBxM55fEXv?cluster=devnet). Not tested on a Seeker phone yet.
+- **Tested on 23 Dec 2026** with the v1.0.3 APK on an Android emulator with the Fake Wallet on devnet: invoice for 4 USD, connect, sign, send, till CONFIRMED, receipt signed. The payment: [`36PX44fc…TXpASf`](https://explorer.solana.com/tx/36PX44fcJLZ4nwJtAadiQVzufvrT8t2ru1VXVwcLmRYRdJVdQAFb8c4m3rKfEQVsvRTAa71k9sQdB3EkSqTXpASf?cluster=devnet).
 - **The first full test, 15 Dec 2026,** with the v1.0.2 APK, an Android emulator and Solana Mobile's Fake Wallet (v1, release 0.7.2) on devnet: invoice for 10 USD, connect, sign and send in the wallet, and the keyless till moved to CONFIRMED by itself with a signed receipt. The payment: [`2N7FeTAa…kqQm3`](https://explorer.solana.com/tx/2N7FeTAa4bh91WEnnhhXcUmUsmpFB8XW8fHF94gWncY54bMqooJj48bRhNYtkQfaCzpB9QgxqJ4Zac6XZ3NkqQm3?cluster=devnet). To repeat it, install the APK and the Fake Wallet, and keep the cluster on devnet (the default). Not tested yet: a physical Seeker.
 - **Seeker extras:** `.skr` domain of the shop and the **Seeker Genesis Token** check on the receive screen.
 - **Phone camera** reads the payment QR.
@@ -51,7 +59,7 @@ The same flow in v1.0.2:
 
 ## Build and run
 
-No keys are needed: `.env.example` is empty on purpose. The quickest way is the [v1.0.3 APK](https://github.com/MaksimGalatin/shieldpay/releases/tag/v1.0.3).
+No keys are needed: `.env.example` is empty on purpose. The quickest way is the [v1.0.4 APK](https://github.com/MaksimGalatin/shieldpay/releases/tag/v1.0.4).
 
 ```bash
 npm install
