@@ -3,7 +3,7 @@
 import { getAddressDecoder } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Button } from 'heroui-native/button'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
@@ -40,6 +40,8 @@ export function ReceiveFeature() {
   const [amount, setAmount] = useState('10')
   const [intent, setIntent] = useState<Intent | null>(null)
   const [status, setStatus] = useState<string>('')
+  const [pricing, setPricing] = useState(false)
+  const creating = useRef(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [history, setHistory] = useState<Intent[]>(loadIntents())
   // Адрес принимается только по кнопке: при вводе с клавиатуры первые 43 знака тоже бывают верным адресом — чужим.
@@ -105,6 +107,10 @@ export function ReceiveFeature() {
   }
 
   const create = async () => {
+    // One tap, one invoice: while the price loads, a second tap would replace the QR the customer has already scanned.
+    if (creating.current) return
+    creating.current = true
+    setPricing(true)
     try {
       const fiatAmount = Number(amount)
       if (!(fiatAmount > 0)) throw new Error('enter an amount')
@@ -113,6 +119,9 @@ export function ReceiveFeature() {
       setIntent(it); setReceipt(null); setStatus(`1 SOL = ${q.sol} ${fiat.toUpperCase()} · ${CG_ATTRIBUTION}`); setHistory(loadIntents())
     } catch (e) {
       setStatus((e as Error).message)
+    } finally {
+      creating.current = false
+      setPricing(false)
     }
   }
 
@@ -130,7 +139,7 @@ export function ReceiveFeature() {
         </View>
         <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="Amount in local currency"
           className="rounded-xl border border-border px-4 py-3 text-2xl text-foreground" />
-        <Button onPress={create}><Button.Label>Create invoice</Button.Label></Button>
+        <Button isDisabled={pricing} onPress={create}><Button.Label>{pricing ? 'Getting the price…' : 'Create invoice'}</Button.Label></Button>
       </View>
       {intent && url ? (
         <View className="items-center gap-3 rounded-2xl bg-surface p-4">

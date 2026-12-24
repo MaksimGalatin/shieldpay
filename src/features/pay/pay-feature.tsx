@@ -13,7 +13,7 @@ import {
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { Button } from 'heroui-native/button'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 import { createMMKV } from 'react-native-mmkv'
 
@@ -38,12 +38,19 @@ export function PayFeature() {
   const [check, setCheck] = useState<PayCheck | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [msg, setMsg] = useState('')
+  const [paying, setPaying] = useState(false)
+  const [paid, setPaid] = useState(false)
+  const payingNow = useRef(false)
+  const lastInspect = useRef(0)
 
   const inspect = async (raw: string) => {
-    setScanning(false)
+    // The previous request leaves the screen at once, and a slow answer for an older link never replaces a newer one.
+    const turn = ++lastInspect.current
+    setScanning(false); setReq(null); setCheck(null); setPaid(false); setMsg('Checking the link…')
     try {
       const r = parsePayUrl(raw)
       const q = await fetchQuote(guessFiat()).catch(() => null)
+      if (turn !== lastInspect.current) return
       setReq(r); setQuote(q); setCheck(checkRequest(r, q, known())); setMsg('')
     } catch (e) {
       setReq(null); setCheck(null); setMsg('Not a safe payment link: ' + (e as Error).message)
@@ -51,9 +58,12 @@ export function PayFeature() {
   }
 
   const pay = async () => {
-    if (!wallet.account || !req || req.amount == null) return
+    // One tap, one signature request: a second tap while the wallet opens must not ask to pay twice.
+    if (!wallet.account || !req || req.amount == null || payingNow.current || paid) return
     // Ещё раз перед подписью: запрос токена или опасный запрос не превращается в перевод SOL.
     if (!checkRequest(req, quote, known()).payable) { setMsg('Payment not sent: this request cannot be paid here.'); return }
+    payingNow.current = true
+    setPaying(true)
     try {
       const { context: { slot }, value: bh } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
       const signer = wallet.getTransactionSigner(wallet.account.address, slot)
@@ -66,9 +76,13 @@ export function PayFeature() {
       assertIsTransactionMessageWithSingleSendingSigner(message)
       const sig = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
       book.set('known', JSON.stringify([req.recipient, ...known().filter((k) => k !== req.recipient)].slice(0, 100)))
+      setPaid(true)
       setMsg('Paid. Signature ' + sig.slice(0, 16) + '…')
     } catch (e) {
       setMsg('Payment not sent: ' + (e as Error).message)
+    } finally {
+      payingNow.current = false
+      setPaying(false)
     }
   }
 
@@ -98,7 +112,7 @@ export function PayFeature() {
           {check.reasons.map((r) => <Text key={r} className="text-sm text-foreground">• {r}</Text>)}
           {quote ? <Text className="text-xs text-muted">{CG_ATTRIBUTION}</Text> : null}
           {wallet.account ? (
-            check.payable ? <Button onPress={pay}><Button.Label>Pay with my wallet</Button.Label></Button> : null
+            check.payable && !paid ? <Button isDisabled={paying} onPress={pay}><Button.Label>{paying ? 'Waiting for the wallet…' : 'Pay with my wallet'}</Button.Label></Button> : null
           ) : (
             <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet to pay</WalletUiConnectButton>
           )}
