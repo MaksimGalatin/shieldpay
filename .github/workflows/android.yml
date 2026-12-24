@@ -36,16 +36,18 @@ jobs:
       # The CI build is signed with the public React Native debug key: anyone could sign a fake update with it.
       # Users get only an APK signed with the CODE Eternal key, outside GitHub. A tag never publishes the debug-signed file.
       - name: refuse to publish a debug-signed APK
+        id: signer
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
           "$signer" verify --print-certs ShieldPay.apk | tee certs.txt
           if grep -q "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" certs.txt; then
-            echo "::error::ShieldPay.apk is signed with the public debug key. Sign the artifact with the release key and attach it to the release by hand."
-            exit 1
+            echo "::notice::Not published from here: this APK is signed with the public debug key. The released file is signed with the CODE Eternal key and attached by hand."
+          else
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
           fi
       - name: attach to release on tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signer.outputs.publish == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" ShieldPay.apk --title "ShieldPay ${GITHUB_REF_NAME}" --notes "Release APK built by GitHub Actions from this commit. Install on a Seeker or any Android 10+ phone with a Mobile Wallet Adapter wallet." || gh release upload "${GITHUB_REF_NAME}" ShieldPay.apk --clobber

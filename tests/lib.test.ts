@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 
 import { buildPayUrl, isPayeeAddress, parsePayUrl } from '../src/features/pay/lib/solana-pay.ts'
 import { checkRequest } from '../src/features/pay/lib/guard.ts'
-import { tokenAmount, fetchQuote } from '../src/features/pay/lib/prices.ts'
+import { tokenAmount, fetchQuote, parseFiatAmount } from '../src/features/pay/lib/prices.ts'
+import { overHourlyLimit } from '../src/features/pay/lib/hourly-limit.ts'
 import { checkTx, findPayment } from '../src/features/pay/lib/verify-payment.ts'
 import { signReceipt, verifyReceipt } from '../src/features/pay/lib/receipt.ts'
 
@@ -22,7 +23,7 @@ test('pay link round trip and strict parsing', () => {
 })
 
 test('buyer check: scam text, new payee, large amount', () => {
-  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, at: 0 }
+  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, solUsd: 150, at: 0 }
   const ok = checkRequest({ recipient: A, amount: 0.1 }, q, [A])
   assert.equal(ok.level, 'ok'); assert.equal(ok.fiatTotal, 15)
   assert.equal(checkRequest({ recipient: A, amount: 0.1 }, q, []).level, 'careful')
@@ -32,9 +33,32 @@ test('buyer check: scam text, new payee, large amount', () => {
 
 test('fiat to token rounds up, quote parsing', async () => {
   assert.equal(tokenAmount(10, 150), 0.066667)
-  const fake = (async () => ({ ok: true, json: async () => ({ solana: { eur: 140 }, 'usd-coin': { eur: 0.93 } }) })) as unknown as typeof fetch
+  const fake = (async () => ({ ok: true, json: async () => ({ solana: { eur: 140, usd: 150 }, 'usd-coin': { eur: 0.93, usd: 1 } }) })) as unknown as typeof fetch
   const q = await fetchQuote('eur', fake)
-  assert.equal(q.sol, 140); assert.equal(q.usdc, 0.93)
+  assert.equal(q.sol, 140); assert.equal(q.usdc, 0.93); assert.equal(q.solUsd, 150)
+})
+
+test('the amount is read the way people type it, and never guessed', () => {
+  assert.equal(parseFiatAmount('10'), 10); assert.equal(parseFiatAmount(' 10.50 '), 10.5); assert.equal(parseFiatAmount('10,50'), 10.5)
+  for (const bad of ['1,000', '1.000', '1 000', '1,000.50', '', '0', '0,00', '-5', '1e3', 'abc']) assert.throws(() => parseFiatAmount(bad), undefined, bad)
+})
+
+test('limits are in dollars for every currency: 2000 pesos is not 2000 dollars', () => {
+  const now = 10_000_000
+  const old = [{ state: 'CONFIRMED', created: now - 1000, amount: 10 }, { state: 'EXPIRED', created: now - 1000, amount: 500 }, { state: 'CONFIRMED', created: now - 4_000_000, amount: 500 }]
+  assert.equal(overHourlyLimit([], 0.03, 60, 2000, now), 0)          // 3000 ARS, about 1.8 USD
+  assert.equal(overHourlyLimit(old, 23, 60, 2000, now), 0)           // 33 SOL = 1980 USD
+  assert.equal(overHourlyLimit(old, 24, 60, 2000, now), 2040)        // 34 SOL = 2040 USD
+  const ars = { fiat: 'ars' as const, sol: 98_648, usdc: 1629, solUsd: 60, at: 0 }
+  assert.equal(checkRequest({ recipient: A, amount: 0.03 }, ars, [A]).level, 'ok')
+  assert.equal(checkRequest({ recipient: A, amount: 9 }, ars, [A]).level, 'careful')
+})
+
+test('the till says so when the network is a test one', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/features/pay/receive-feature.tsx', import.meta.url), 'utf8')
+  assert.match(src, /testNetwork \? \([\s\S]{0,300}TEST NETWORK/)
+  assert.match(src, /test coins, not real money/)
 })
 
 test('merchant check: payee swap, underpay, memo, failed tx', () => {
@@ -50,7 +74,7 @@ test('merchant check: payee swap, underpay, memo, failed tx', () => {
 })
 
 test('a token request or a request without an amount is never payable in SOL', () => {
-  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, at: 0 }
+  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, solUsd: 150, at: 0 }
   const token = checkRequest({ recipient: A, amount: 100, splToken: R }, q, [A])
   assert.equal(token.payable, false); assert.equal(token.level, 'danger'); assert.equal(token.fiatTotal, undefined)
   assert.equal(checkRequest({ recipient: A }, q, [A]).payable, false)

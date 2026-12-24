@@ -10,7 +10,7 @@ export interface PayCheck {
   reasons: string[]
 }
 
-export function checkRequest(req: PayRequest, quote: Quote | null, known: string[], maxFiat = 500): PayCheck {
+export function checkRequest(req: PayRequest, quote: Quote | null, known: string[], maxUsd = 500): PayCheck {
   const reasons: string[] = []
   let level = 'ok' as PayCheck['level']
   const bump = (l: PayCheck['level']) => { if (l === 'danger' || (l === 'careful' && level === 'ok')) level = l }
@@ -19,7 +19,8 @@ export function checkRequest(req: PayRequest, quote: Quote | null, known: string
   let fiatTotal: number | undefined
   if (req.amount != null && quote && !req.splToken) {
     fiatTotal = Math.round(req.amount * quote.sol * 100) / 100
-    if (fiatTotal > maxFiat) { bump('careful'); reasons.push(`large payment: ${fiatTotal} ${quote.fiat.toUpperCase()} (your limit ${maxFiat})`) }
+    // Порог в долларах: 500 песо или 500 найр — это меньше доллара, а не «крупный платёж».
+    if (req.amount * quote.solUsd > maxUsd) { bump('careful'); reasons.push(`large payment: ${fiatTotal} ${quote.fiat.toUpperCase()} (more than ${maxUsd} USD)`) }
   }
   if (!known.includes(req.recipient)) { bump('careful'); reasons.push('first payment to this address: check the shop name and the address') }
   const text = `${req.label ?? ''} ${req.message ?? ''} ${req.memo ?? ''}`.toLowerCase()

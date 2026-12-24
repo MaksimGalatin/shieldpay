@@ -108,7 +108,7 @@ export function PayFeature() {
           </View>
           <Text className="text-2xl font-bold text-foreground">{req.amount ?? '?'} {req.splToken ? `token ${req.splToken.slice(0, 4)}…${req.splToken.slice(-4)}` : 'SOL'}{check.fiatTotal != null && quote ? ` ≈ ${check.fiatTotal} ${quote.fiat.toUpperCase()}` : ''}</Text>
           <Text className="text-sm text-muted">to {req.recipient.slice(0, 6)}…{req.recipient.slice(-6)}{req.label ? ` · ${req.label}` : ''}</Text>
-          <Text className="text-xs text-muted">Network: {cluster.label}</Text>
+          <Text className="text-xs text-muted">Network: {cluster.label}{cluster.id === 'solana:mainnet' ? '' : ' (test coins, no real value)'}</Text>
           {check.reasons.map((r) => <Text key={r} className="text-sm text-foreground">• {r}</Text>)}
           {quote ? <Text className="text-xs text-muted">{CG_ATTRIBUTION}</Text> : null}
           {wallet.account ? (

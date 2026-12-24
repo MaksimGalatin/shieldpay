@@ -6,7 +6,7 @@
 
 ShieldPay turns a Seeker into a checkout counter and a safe wallet companion:
 
-- **Receive** — a shop types the price in its own currency (USD, EUR, BRL, MXN, INR…). ShieldPay converts it to SOL with the **CoinGecko** price of that moment, shows a **Solana Pay QR** with a one-time reference and an invoice memo, and watches the chain until the payment lands. The invoice is **two-phase**: `RESERVED → CONFIRMED` once, or `EXPIRED` after 5 minutes; an hourly limit stops runaway invoicing.
+- **Receive** — a shop types the price in its own currency (USD, EUR, BRL, MXN, INR…). ShieldPay converts it to SOL with the **CoinGecko** price of that moment, shows a **Solana Pay QR** with a one-time reference and an invoice memo, and watches the chain until the payment lands. The invoice is **two-phase**: `RESERVED → CONFIRMED` once, or `EXPIRED` after 5 minutes; an hourly limit of 2,000 USD, the same for every currency, stops runaway invoicing. On a test network the till says so in red, because test coins have no value.
 - **Pay** — a customer scans a QR with the **phone camera**. Before signing, ShieldPay shows the amount in the customer's own currency (CoinGecko), warns about a **first-time payee**, a **large amount**, a **token instead of SOL**, and **scam text** (seed phrase, "claim your airdrop"), then pays through **Mobile Wallet Adapter**.
 - **Merchant check** — a payment counts only if the transaction succeeded, **paid this exact address** (payee-swap check), **paid at least the invoice**, and **carries the invoice memo**; the same transaction cannot confirm two invoices.
 - **Post-quantum receipts** — every confirmed payment gets a receipt signed with **ML-DSA-87 (FIPS 204)** on the device; anyone can verify it with the shop's public key. The signing key is kept in the phone's secure storage (Android Keystore) since v1.0.3.
@@ -60,7 +60,7 @@ cd android && ./gradlew assembleRelease   # release APK: android/app/build/outpu
 node --test tests/lib.test.ts    # unit tests of the payment logic and post-quantum sealing (Node 24, no phone needed)
 ```
 
-The APK is built by GitHub Actions (`.github/workflows/android.yml`, arm64-v8a for Seeker and x86_64 for emulators). From v1.0.3 the released file is signed with the CODE Eternal release key, not with the public debug key that React Native ships. Check it with `apksigner verify --print-certs ShieldPay.apk`: the certificate SHA-256 must be `30e807252f54151d9a68beeb80ff8e5e12138fde91c9f571099971c6ce168dc2`. Versions 1.0.0–1.0.2 used the debug key, so Android asks you to uninstall them before installing 1.0.3. Default cluster: devnet (switch in Settings).
+The APK is built by GitHub Actions (`.github/workflows/android.yml`, arm64-v8a for Seeker and x86_64 for emulators). From v1.0.3 the released file is signed with the CODE Eternal release key, not with the public debug key that React Native ships. Check it with `apksigner verify --print-certs ShieldPay.apk`: the certificate SHA-256 must be `30e807252f54151d9a68beeb80ff8e5e12138fde91c9f571099971c6ce168dc2`. Versions 1.0.0–1.0.2 used the debug key, so Android asks you to uninstall them before installing 1.0.3. Default cluster: devnet, a test network. For real payments open Settings, enter the address of a Mainnet RPC node and choose Mainnet.
 
 ## Limits, stated plainly
 

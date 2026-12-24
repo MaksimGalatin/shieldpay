@@ -2,6 +2,8 @@
 // Счёт нельзя «оплатить» дважды, просроченный счёт не принимается, подмена получателя видна при сверке.
 import { createMMKV } from 'react-native-mmkv'
 
+import { overHourlyLimit } from './hourly-limit'
+
 export type IntentState = 'RESERVED' | 'CONFIRMED' | 'EXPIRED'
 export interface Intent {
   id: string
@@ -42,19 +44,22 @@ function save(list: Intent[]) {
   storage.set(KEY, JSON.stringify(list.slice(0, 200)))
 }
 
+/** Последний незакрытый счёт. Телефон мог закрыть приложение, пока покупатель платил: касса сверит такой счёт с сетью. */
+export function openIntent(): Intent | null {
+  return loadIntents().find((i) => i.state === 'RESERVED') ?? null
+}
+
 export function expireOld(now = Date.now()): Intent[] {
   const list = loadIntents().map((i) => (i.state === 'RESERVED' && i.expires < now ? { ...i, state: 'EXPIRED' as const } : i))
   save(list)
   return list
 }
 
-export function reserve(i: Omit<Intent, 'state' | 'created' | 'expires'>, ttlMs = 5 * 60_000, maxFiatPerHour = 2000, now = Date.now()): Intent {
+export function reserve(i: Omit<Intent, 'state' | 'created' | 'expires'>, solUsd: number, ttlMs = 5 * 60_000, maxUsdPerHour = 2000, now = Date.now()): Intent {
   const list = expireOld(now)
-  // Счета бывают в разных валютах: складывать 2000 иен с 2000 долларов нельзя, другая валюта пересчитывается через SOL.
-  const price = i.fiatAmount / i.amount
-  const lastHour = list.filter((x) => x.state !== 'EXPIRED' && x.created > now - 3_600_000)
-    .reduce((s, x) => s + (x.fiat === i.fiat ? x.fiatAmount : x.amount * price), 0)
-  if (lastHour + i.fiatAmount > maxFiatPerHour) throw new Error(`hourly limit: ${lastHour + i.fiatAmount} ${i.fiat} is above ${maxFiatPerHour}`)
+  // Лимит общий для всех валют и считается в долларах через SOL: 2000 песо — это чуть больше доллара.
+  const overUsd = overHourlyLimit(list, i.amount, solUsd, maxUsdPerHour, now)
+  if (overUsd) throw new Error(`hourly limit: invoices for ${overUsd} USD in one hour are above ${maxUsdPerHour} USD`)
   const it: Intent = { ...i, state: 'RESERVED', created: now, expires: now + ttlMs }
   save([it, ...list])
   return it
