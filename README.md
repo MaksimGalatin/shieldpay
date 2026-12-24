@@ -1,6 +1,6 @@
 # ShieldPay — tap-free crypto checkout on Seeker, with a payment guard
 
-> **Commercial use is paid.** This project is free only for personal, non-commercial use. Any business use needs a paid written licence from CODE Eternal LLC, for example taking payments in a shop or a service. Write to contact@codeofdigitaleternity.com with your company name and what you want to use it for. [Licence text](LICENSE)
+> **Commercial use is paid.** This project is free only for personal, non-commercial use. Any business use needs a paid written licence from CODE Eternal LLC, for example taking payments in a shop or a service. **Price: US$15 per month for one shop.** Write to contact@codeofdigitaleternity.com with your company name and what you want to use it for. [Licence text](LICENSE)
 
 **Track:** Seeker Mobile Apps (CoinGecko × Superteam "Long Tail") · **Native Android app** (Expo / React Native, built from the official `expo-kit-wallet` Solana Mobile template) · **License:** PolyForm Noncommercial 1.0.0 (template parts: Apache-2.0)
 
