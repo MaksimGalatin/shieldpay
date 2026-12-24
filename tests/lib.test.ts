@@ -147,21 +147,31 @@ test('the address field never closes the keyboard on its own: the last character
 
 test('a lost wallet answer is not a refusal: the network decides, and Pay returns only when a late payment is impossible', async () => {
   const memo = 'ShieldPay ab12'
-  const now = 1_800_000_000
-  const p = { key: 'ref', cluster: 'solana:devnet', search: 'ref', recipient: A, amount: 0.2, memo, since: now * 1000 - 60_000, lastValid: 1000 }
-  const tx = (blockTime: number) => ({ blockTime, meta: { err: null, preBalances: [5e9, 0], postBalances: [4.8e9, 0.2e9], logMessages: [`Program log: Memo (len 14): "${memo}"`] },
-    transaction: { message: { accountKeys: [{ pubkey: 'P' }, { pubkey: A }] } } })
-  const calls: string[] = []
-  const net = (height: number, txs: ReturnType<typeof tx>[]) => (async (_u: unknown, o: { body: string }) => {
-    const { method, params } = JSON.parse(o.body); calls.push(method)
-    return { json: async () => ({ result: method === 'getBlockHeight' ? height : method === 'getSignaturesForAddress' ? txs.map((_, i) => ({ signature: 's' + i, err: null })) : txs[Number(params[0].slice(1))] }) }
+  const W = 'Payer1111111111111111111111111111111111111'
+  const p = { key: 'ref', cluster: 'solana:devnet', payer: W, reference: 'ref', recipient: A, amount: 0.2, memo, sinceSlot: 500, lastValid: 1000 }
+  const tx = (slot: number, signer = W, got = 0.2e9, err: unknown = null) => ({ slot, err, meta: { err, preBalances: [5e9, 0], postBalances: [5e9 - got, got], logMessages: [`Program log: Memo (len 14): "${memo}"`] },
+    transaction: { message: { accountKeys: [{ pubkey: signer, signer: true }, { pubkey: A, signer: false }] } } })
+  const asked: { method: string; params: { minContextSlot?: number }[] }[] = []
+  const net = (height: number, txs: (ReturnType<typeof tx> | null)[]) => (async (_u: unknown, o: { body: string }) => {
+    const q = JSON.parse(o.body); asked.push(q)
+    return { json: async () => ({ result: q.method === 'getEpochInfo' ? { absoluteSlot: height + 7, blockHeight: height }
+      : q.method === 'getSignaturesForAddress' ? txs.map((x, i) => ({ signature: 's' + i, err: x?.err ?? null, slot: x?.slot ?? 600 })) : txs[Number(q.params[0].slice(1))] }) }
   }) as unknown as typeof fetch
-  assert.deepEqual(await settlePending('http://x', p, net(900, [])), { state: 'waiting' })
-  assert.deepEqual(await settlePending('http://x', p, net(1015, [])), { state: 'waiting' })          // запас 20 блоков
-  assert.deepEqual(await settlePending('http://x', p, net(1021, [])), { state: 'free' })
-  assert.deepEqual(await settlePending('http://x', p, net(5000, [tx(now)])), { state: 'paid', signature: 's0' })
-  assert.deepEqual(await settlePending('http://x', p, net(5000, [tx(now - 86_400)])), { state: 'free' }) // вчерашняя такая же оплата не в счёт
-  assert.equal(calls[0], 'getBlockHeight')
+  const settle = (height: number, txs: (ReturnType<typeof tx> | null)[], q = p) => settlePending('http://x', q, net(height, txs))
+  assert.deepEqual(await settle(900, []), { state: 'waiting' })
+  assert.deepEqual(await settle(1032, []), { state: 'waiting' })                                   // запас 32 блока
+  assert.deepEqual(await settle(1033, []), { state: 'free' })
+  assert.equal(asked[0].method, 'getEpochInfo'); assert.equal(asked[1].params[1].minContextSlot, 907)  // отставший узел не отвечает
+  assert.deepEqual(await settle(5000, [tx(600)]), { state: 'paid', signature: 's0' })
+  // 24.12.2026, проверка на телефоне: платёж прошёл, магазин получил «не то», а экран писал «не был сделан, платите снова».
+  assert.deepEqual(await settle(5000, [tx(600, W, 0)]), { state: 'paid', signature: 's0' })
+  assert.deepEqual(await settle(5000, [tx(600, 'Stranger')]), { state: 'free' })                    // чужая сделка с тем же reference
+  assert.deepEqual(await settle(5000, [tx(600, W, 0.2e9, { InstructionError: 1 })]), { state: 'free' }) // сделка не прошла
+  assert.deepEqual(await settle(5000, [null]), { state: 'waiting' })                                // видна, но ещё не читается
+  const plain = { ...p, reference: undefined }
+  assert.deepEqual(await settle(5000, [tx(499)], plain), { state: 'free' })                         // прежняя такая же оплата не в счёт
+  assert.deepEqual(await settle(5000, [tx(600)], plain), { state: 'paid', signature: 's0' })
+  assert.deepEqual(await settle(5000, [tx(600, W, 0.1e9)], plain), { state: 'free' })               // другой перевод тому же магазину
   for (const e of [{ code: -3, message: 'x' }, { code: -1 }, { code: 'ERROR_WALLET_NOT_FOUND' }, { message: 'Local association cancelled by user' }]) assert.equal(walletRefused(e), true)
   for (const e of [new Error('java.util.concurrent.TimeoutException: Timed out waiting for response with id=2'), { code: -4 }, { code: 'ERROR_SESSION_CLOSED' }, null, 'x']) assert.equal(walletRefused(e), false)
 })

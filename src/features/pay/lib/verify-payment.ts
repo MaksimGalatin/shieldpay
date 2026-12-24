@@ -19,10 +19,10 @@ async function rpc<T>(url: string, method: string, params: unknown[], fetchFn: t
 interface ParsedTx {
   blockTime?: number | null
   meta: { err: unknown; preBalances: number[]; postBalances: number[]; logMessages?: string[] } | null
-  transaction: { message: { accountKeys: ({ pubkey: string } | string)[] } }
+  transaction: { message: { accountKeys: ({ pubkey: string; signer?: boolean } | string)[] } }
 }
 
-export async function findPayment(rpcUrl: string, reference: string, payee: string, amountSol: number, memo: string, fetchFn: typeof fetch = fetch, since = 0): Promise<Check> {
+export async function findPayment(rpcUrl: string, reference: string, payee: string, amountSol: number, memo: string, fetchFn: typeof fetch = fetch): Promise<Check> {
   const sigs = await rpc<{ signature: string; err: unknown }[]>(rpcUrl, 'getSignaturesForAddress', [reference, { limit: 100, commitment: 'confirmed' }], fetchFn)
   if (!sigs.length) return { ok: false, reasons: ['not paid yet'] }
   // Ключ reference виден всем в QR: чужая или неудачная транзакция с ним не должна заслонять настоящую оплату,
@@ -31,8 +31,6 @@ export async function findPayment(rpcUrl: string, reference: string, payee: stri
   for (const s of sigs.filter((x) => !x.err).reverse().slice(0, 25)) {
     const tx = await rpc<ParsedTx | null>(rpcUrl, 'getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }], fetchFn)
     if (!tx || !tx.meta) continue
-    // Поиск по кошельку покупателя видит и прежние такие же оплаты: они новый счёт не закрывают.
-    if (since && tx.blockTime && tx.blockTime * 1000 < since) continue
     const res = checkTx(tx, payee, amountSol, memo)
     last = { ...res, signature: s.signature, paidAt: tx.blockTime ? tx.blockTime * 1000 : undefined }
     if (res.ok) return last
@@ -54,24 +52,41 @@ export function checkTx(tx: ParsedTx, payee: string, amountSol: number, memo: st
   return { ok: reasons.length === 0, reasons: reasons.length ? reasons : ['paid in full to your address'], received }
 }
 
-/** Платёж, на просьбу о котором кошелёк не ответил. */
+/** Платёж, о котором приложение ещё не знает, прошёл ли он. */
 export interface Pending {
   key: string
   cluster: string
-  /** Адрес, по которому платёж ищется в сети: ключ reference из счёта, а если его нет — кошелёк покупателя. */
-  search: string
+  /** Кошелёк покупателя: своим считается только платёж, который подписал он. */
+  payer: string
+  /** Ключ reference из счёта. Без него платёж ищется среди сделок кошелька. */
+  reference?: string
   recipient: string
   amount: number
   memo: string
-  since: number
+  /** Слот сети в момент просьбы. Не время телефона: спешащие часы спрятали бы настоящую оплату. */
+  sinceSlot: number
   /** После этой высоты сеть уже не примет подписанный платёж. */
   lastValid: number
 }
 
-/** Исход потерянного платежа по данным сети. Сначала высота, потом поиск: иначе платёж из последнего блока проскочил бы между ними. */
+/** Тот ли это платёж. По reference хватает подписи нашего кошелька: его сумму и адрес составили мы сами. */
+function isOwn(tx: ParsedTx, p: Pending): boolean {
+  const signed = tx.transaction.message.accountKeys.some((k) => typeof k !== 'string' && k.signer === true && k.pubkey === p.payer)
+  return signed && (!!p.reference || checkTx(tx, p.recipient, p.amount, p.memo).ok)
+}
+
+/**
+ * Исход платежа по данным сети. «free» («можно платить снова») говорится, только когда сеть уже не примет подписанное
+ * и узел, который отвечает о сделках, сам дошёл до этого места (minContextSlot): отставший узел не знал бы о платеже.
+ */
 export async function settlePending(rpcUrl: string, p: Pending, fetchFn: typeof fetch = fetch): Promise<{ state: 'paid' | 'free' | 'waiting'; signature?: string }> {
-  const height = await rpc<number>(rpcUrl, 'getBlockHeight', [{ commitment: 'finalized' }], fetchFn)
-  const found = await findPayment(rpcUrl, p.search, p.recipient, p.amount, p.memo, fetchFn, p.since)
-  if (found.ok) return { state: 'paid', signature: found.signature }
-  return { state: height > p.lastValid + 20 ? 'free' : 'waiting' }
+  const now = await rpc<{ absoluteSlot: number; blockHeight: number }>(rpcUrl, 'getEpochInfo', [{ commitment: 'finalized' }], fetchFn)
+  const sigs = await rpc<{ signature: string; err: unknown; slot: number }[]>(rpcUrl, 'getSignaturesForAddress', [p.reference ?? p.payer, { limit: 100, commitment: 'confirmed', minContextSlot: now.absoluteSlot }], fetchFn)
+  for (const s of sigs.filter((x) => !x.err && x.slot >= p.sinceSlot).slice(0, 25)) {
+    const tx = await rpc<ParsedTx | null>(rpcUrl, 'getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }], fetchFn)
+    // Сделка видна, но ещё не читается: решать рано.
+    if (!tx?.meta) return { state: 'waiting' }
+    if (isOwn(tx, p)) return { state: 'paid', signature: s.signature }
+  }
+  return { state: now.blockHeight > p.lastValid + 32 ? 'free' : 'waiting' }
 }
