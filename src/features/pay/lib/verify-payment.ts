@@ -22,7 +22,7 @@ interface ParsedTx {
   transaction: { message: { accountKeys: ({ pubkey: string } | string)[] } }
 }
 
-export async function findPayment(rpcUrl: string, reference: string, payee: string, amountSol: number, memo: string, fetchFn: typeof fetch = fetch): Promise<Check> {
+export async function findPayment(rpcUrl: string, reference: string, payee: string, amountSol: number, memo: string, fetchFn: typeof fetch = fetch, since = 0): Promise<Check> {
   const sigs = await rpc<{ signature: string; err: unknown }[]>(rpcUrl, 'getSignaturesForAddress', [reference, { limit: 100, commitment: 'confirmed' }], fetchFn)
   if (!sigs.length) return { ok: false, reasons: ['not paid yet'] }
   // Ключ reference виден всем в QR: чужая или неудачная транзакция с ним не должна заслонять настоящую оплату,
@@ -31,6 +31,8 @@ export async function findPayment(rpcUrl: string, reference: string, payee: stri
   for (const s of sigs.filter((x) => !x.err).reverse().slice(0, 25)) {
     const tx = await rpc<ParsedTx | null>(rpcUrl, 'getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }], fetchFn)
     if (!tx || !tx.meta) continue
+    // Поиск по кошельку покупателя видит и прежние такие же оплаты: они новый счёт не закрывают.
+    if (since && tx.blockTime && tx.blockTime * 1000 < since) continue
     const res = checkTx(tx, payee, amountSol, memo)
     last = { ...res, signature: s.signature, paidAt: tx.blockTime ? tx.blockTime * 1000 : undefined }
     if (res.ok) return last
@@ -50,4 +52,26 @@ export function checkTx(tx: ParsedTx, payee: string, amountSol: number, memo: st
   const whole = (line: string) => line.split(memo).slice(1).some((rest) => !/^[A-Za-z0-9]/.test(rest))
   if (memo && !(tx.meta.logMessages ?? []).some(whole)) reasons.push('memo with the invoice number is missing')
   return { ok: reasons.length === 0, reasons: reasons.length ? reasons : ['paid in full to your address'], received }
+}
+
+/** Платёж, на просьбу о котором кошелёк не ответил. */
+export interface Pending {
+  key: string
+  cluster: string
+  /** Адрес, по которому платёж ищется в сети: ключ reference из счёта, а если его нет — кошелёк покупателя. */
+  search: string
+  recipient: string
+  amount: number
+  memo: string
+  since: number
+  /** После этой высоты сеть уже не примет подписанный платёж. */
+  lastValid: number
+}
+
+/** Исход потерянного платежа по данным сети. Сначала высота, потом поиск: иначе платёж из последнего блока проскочил бы между ними. */
+export async function settlePending(rpcUrl: string, p: Pending, fetchFn: typeof fetch = fetch): Promise<{ state: 'paid' | 'free' | 'waiting'; signature?: string }> {
+  const height = await rpc<number>(rpcUrl, 'getBlockHeight', [{ commitment: 'finalized' }], fetchFn)
+  const found = await findPayment(rpcUrl, p.search, p.recipient, p.amount, p.memo, fetchFn, p.since)
+  if (found.ok) return { state: 'paid', signature: found.signature }
+  return { state: height > p.lastValid + 20 ? 'free' : 'waiting' }
 }

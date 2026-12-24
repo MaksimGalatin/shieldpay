@@ -6,7 +6,8 @@ import { buildPayUrl, isPayeeAddress, parsePayUrl } from '../src/features/pay/li
 import { checkRequest } from '../src/features/pay/lib/guard.ts'
 import { tokenAmount, fetchQuote, parseFiatAmount } from '../src/features/pay/lib/prices.ts'
 import { overHourlyLimit } from '../src/features/pay/lib/hourly-limit.ts'
-import { checkTx, findPayment } from '../src/features/pay/lib/verify-payment.ts'
+import { checkTx, findPayment, settlePending } from '../src/features/pay/lib/verify-payment.ts'
+import { plainError, walletRefused } from '../src/features/pay/lib/pay-outcome.ts'
 import { signReceipt, verifyReceipt } from '../src/features/pay/lib/receipt.ts'
 
 const A = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
@@ -142,4 +143,33 @@ test('the address field never closes the keyboard on its own: the last character
   assert.equal(isPayeeAddress('JCYfDrXsYD12JBvzfxGpT3GqKrFRzJc2rrUwS62kYEQ'), true)   // 43 characters, someone else's address
   assert.equal(isPayeeAddress('JCYfDrXsYD12JBvzfxGpT3GqKrFRzJc2rrUwS62kYEQS'), true)  // 44 characters, the real one
   assert.doesNotMatch(src, /Keyboard\.dismiss/)
+})
+
+test('a lost wallet answer is not a refusal: the network decides, and Pay returns only when a late payment is impossible', async () => {
+  const memo = 'ShieldPay ab12'
+  const now = 1_800_000_000
+  const p = { key: 'ref', cluster: 'solana:devnet', search: 'ref', recipient: A, amount: 0.2, memo, since: now * 1000 - 60_000, lastValid: 1000 }
+  const tx = (blockTime: number) => ({ blockTime, meta: { err: null, preBalances: [5e9, 0], postBalances: [4.8e9, 0.2e9], logMessages: [`Program log: Memo (len 14): "${memo}"`] },
+    transaction: { message: { accountKeys: [{ pubkey: 'P' }, { pubkey: A }] } } })
+  const calls: string[] = []
+  const net = (height: number, txs: ReturnType<typeof tx>[]) => (async (_u: unknown, o: { body: string }) => {
+    const { method, params } = JSON.parse(o.body); calls.push(method)
+    return { json: async () => ({ result: method === 'getBlockHeight' ? height : method === 'getSignaturesForAddress' ? txs.map((_, i) => ({ signature: 's' + i, err: null })) : txs[Number(params[0].slice(1))] }) }
+  }) as unknown as typeof fetch
+  assert.deepEqual(await settlePending('http://x', p, net(900, [])), { state: 'waiting' })
+  assert.deepEqual(await settlePending('http://x', p, net(1015, [])), { state: 'waiting' })          // запас 20 блоков
+  assert.deepEqual(await settlePending('http://x', p, net(1021, [])), { state: 'free' })
+  assert.deepEqual(await settlePending('http://x', p, net(5000, [tx(now)])), { state: 'paid', signature: 's0' })
+  assert.deepEqual(await settlePending('http://x', p, net(5000, [tx(now - 86_400)])), { state: 'free' }) // вчерашняя такая же оплата не в счёт
+  assert.equal(calls[0], 'getBlockHeight')
+  for (const e of [{ code: -3, message: 'x' }, { code: -1 }, { code: 'ERROR_WALLET_NOT_FOUND' }, { message: 'Local association cancelled by user' }]) assert.equal(walletRefused(e), true)
+  for (const e of [new Error('java.util.concurrent.TimeoutException: Timed out waiting for response with id=2'), { code: -4 }, { code: 'ERROR_SESSION_CLOSED' }, null, 'x']) assert.equal(walletRefused(e), false)
+})
+
+test('errors are shown in plain words', () => {
+  assert.match(plainError(new Error('java.util.concurrent.TimeoutException: Timed out waiting for response with id=1')), /^The wallet did not answer in time/)
+  assert.match(plainError({ code: 'ERROR_WALLET_NOT_FOUND', message: 'x' }), /^No wallet app/)
+  assert.match(plainError(new TypeError('Network request failed')), /^No connection/)
+  assert.equal(plainError(new Error('java.lang.IllegalStateException: broken')), 'broken')
+  assert.equal(plainError(undefined), 'Something went wrong. Try again.')
 })

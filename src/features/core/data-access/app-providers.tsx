@@ -17,7 +17,7 @@ const clusterConfig = createClusterProps()
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false } }}>
+      <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false }, toast: { insets: { bottom: 64 } } }}>
         <QueryClientProvider client={queryClient}>
           <ClusterProvider store={clusterConfig.store}>
             <AppWalletProviders>{children}</AppWalletProviders>

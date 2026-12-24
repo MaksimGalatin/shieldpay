@@ -13,6 +13,7 @@ import { CG_ATTRIBUTION, fetchQuote, FIATS, type Fiat, guessFiat, parseFiatAmoun
 import { signReceipt, type Receipt } from '@/features/pay/lib/receipt'
 import { receiptSeed } from '@/features/pay/lib/receipt-key'
 import { buildPayUrl, isPayeeAddress } from '@/features/pay/lib/solana-pay'
+import { plainError } from '@/features/pay/lib/pay-outcome'
 import { findPayment } from '@/features/pay/lib/verify-payment'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -80,7 +81,7 @@ export function ReceiveFeature() {
           const list = expireOld(); setHistory(list); setIntent({ ...intent, state: 'EXPIRED' }); setStatus('Expired: ask the customer to scan a new invoice.')
         } else if (r.signature) setStatus(r.reasons.join('; '))
       } catch (e) {
-        setStatus('Waiting for payment… (' + String((e as Error).message).slice(0, 60) + ')')
+        setStatus('Waiting for payment… (' + plainError(e).slice(0, 60) + ')')
       } finally {
         busy = false
       }
@@ -120,7 +121,7 @@ export function ReceiveFeature() {
       const it = reserve({ id: randomId(), cluster: cluster.id, payee: account.address, token: 'SOL', amount: tokenAmount(fiatAmount, q.sol), fiat, fiatAmount, reference: randomAddress() }, q.solUsd)
       setIntent(it); setReceipt(null); setStatus(`1 SOL = ${q.sol} ${fiat.toUpperCase()} · ${CG_ATTRIBUTION}`); setHistory(loadIntents())
     } catch (e) {
-      setStatus((e as Error).message)
+      setStatus(plainError(e))
     } finally {
       creating.current = false
       setPricing(false)

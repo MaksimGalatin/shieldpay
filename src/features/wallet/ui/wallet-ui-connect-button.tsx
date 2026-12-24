@@ -57,7 +57,7 @@ export function WalletUiConnectButton({
         description: isCanceled
           ? 'The wallet connection request was dismissed before authorization completed.'
           : formatError(error),
-        duration: 'persistent',
+        duration: 10_000,
         id: WALLET_CONNECT_TOAST_ID,
         label: isCanceled ? 'Wallet connection canceled' : 'Could not connect wallet',
         onActionPress: ({ hide }) => {

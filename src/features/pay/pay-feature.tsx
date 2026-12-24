@@ -13,7 +13,7 @@ import {
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { Button } from 'heroui-native/button'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 import { createMMKV } from 'react-native-mmkv'
 
@@ -21,12 +21,18 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { paymentInstructions } from '@/features/pay/lib/build-payment'
 import { checkRequest, type PayCheck } from '@/features/pay/lib/guard'
 import { CG_ATTRIBUTION, fetchQuote, guessFiat, type Quote } from '@/features/pay/lib/prices'
+import { plainError, walletRefused } from '@/features/pay/lib/pay-outcome'
 import { parsePayUrl, type PayRequest } from '@/features/pay/lib/solana-pay'
+import { findPayment, type Pending, settlePending } from '@/features/pay/lib/verify-payment'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 
 const book = createMMKV({ id: 'shieldpay-known-payees' })
 const known = (): string[] => JSON.parse(book.getString('known') ?? '[]') as string[]
+const remember = (payee: string) => book.set('known', JSON.stringify([payee, ...known().filter((k) => k !== payee)].slice(0, 100)))
+// Платежи с неизвестным исходом. Записаны ДО запроса подписи: пока открыт кошелёк, Android может закрыть приложение.
+const loadPending = (): Pending[] => JSON.parse(book.getString('pending') ?? '[]') as Pending[]
+const keyOf = (r: PayRequest) => r.reference?.[0] ?? `${r.recipient}|${r.amount}|${r.memo ?? ''}`
 
 export function PayFeature() {
   const wallet = useMobileWallet()
@@ -42,6 +48,36 @@ export function PayFeature() {
   const [paid, setPaid] = useState(false)
   const payingNow = useRef(false)
   const lastInspect = useRef(0)
+  const settled = useRef(new Set<string>())
+  const [pending, setPending] = useState<Pending[]>(loadPending)
+  const savePending = (list: Pending[]) => { book.set('pending', JSON.stringify(list)); setPending(list) }
+  const waiting = !!req && pending.some((p) => p.key === keyOf(req) && p.cluster === cluster.id)
+  const current = useRef('')
+  useEffect(() => { current.current = req ? keyOf(req) : '' }, [req])
+
+  useEffect(() => {
+    if (paying || !pending.some((p) => p.cluster === cluster.id)) return
+    let busy = false
+    const t = setInterval(async () => {
+      if (busy) return
+      busy = true
+      try {
+        for (const p of pending.filter((x) => x.cluster === cluster.id)) {
+          const r = await settlePending(cluster.url, p).catch(() => null)
+          if (!r || r.state === 'waiting') continue
+          savePending(loadPending().filter((x) => x.key !== p.key))
+          if (r.state === 'paid') { settled.current.add(p.key); remember(p.recipient) }
+          if (current.current && current.current !== p.key) continue
+          if (current.current && r.state === 'paid') setPaid(true)
+          setMsg(r.state === 'paid' ? `Paid ${p.amount} SOL: the network has confirmed it. Signature ${(r.signature ?? '').slice(0, 16)}…`
+            : `The payment of ${p.amount} SOL was not made: the network has no such payment, and the wallet can no longer send it. You can pay again.`)
+        }
+      } finally {
+        busy = false
+      }
+    }, 4000)
+    return () => clearInterval(t)
+  }, [pending, paying, cluster])
 
   const inspect = async (raw: string) => {
     // The previous request leaves the screen at once, and a slow answer for an older link never replaces a newer one.
@@ -51,20 +87,28 @@ export function PayFeature() {
       const r = parsePayUrl(raw)
       const q = await fetchQuote(guessFiat()).catch(() => null)
       if (turn !== lastInspect.current) return
-      setReq(r); setQuote(q); setCheck(checkRequest(r, q, known())); setMsg('')
+      setReq(r); setQuote(q); setCheck(checkRequest(r, q, known()))
+      if (r.reference?.[0] && settled.current.has(r.reference[0])) { setPaid(true); setMsg('You have already paid this invoice.') } else setMsg('')
     } catch (e) {
-      setReq(null); setCheck(null); setMsg('Not a safe payment link: ' + (e as Error).message)
+      setReq(null); setCheck(null); setMsg('Not a safe payment link: ' + plainError(e))
     }
   }
 
   const pay = async () => {
     // One tap, one signature request: a second tap while the wallet opens must not ask to pay twice.
-    if (!wallet.account || !req || req.amount == null || payingNow.current || paid) return
+    if (!wallet.account || !req || req.amount == null || payingNow.current || paid || waiting) return
     // Ещё раз перед подписью: запрос токена или опасный запрос не превращается в перевод SOL.
     if (!checkRequest(req, quote, known()).payable) { setMsg('Payment not sent: this request cannot be paid here.'); return }
     payingNow.current = true
     setPaying(true)
+    const key = keyOf(req)
+    let asked = false
     try {
+      // The same invoice may have been paid before the app was closed: ask the network first.
+      if (req.reference?.[0]) {
+        const before = await findPayment(cluster.url, req.reference[0], req.recipient, req.amount, req.memo ?? '')
+        if (before.ok) { settled.current.add(key); setPaid(true); setMsg('This invoice is already paid. Do not pay again.'); return }
+      }
       const { context: { slot }, value: bh } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
       const signer = wallet.getTransactionSigner(wallet.account.address, slot)
       const message = pipe(
@@ -74,12 +118,22 @@ export function PayFeature() {
         (m) => appendTransactionMessageInstructions(paymentInstructions(signer, req.recipient, req.amount!, req.reference?.[0], req.memo), m),
       )
       assertIsTransactionMessageWithSingleSendingSigner(message)
+      const since = Date.now() - 60_000
+      savePending([...loadPending().filter((p) => p.key !== key), { key, cluster: cluster.id, search: req.reference?.[0] ?? wallet.account.address, recipient: req.recipient, amount: req.amount, memo: req.memo ?? '', since, lastValid: Number(bh.lastValidBlockHeight) }])
+      asked = true
       const sig = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
-      book.set('known', JSON.stringify([req.recipient, ...known().filter((k) => k !== req.recipient)].slice(0, 100)))
+      remember(req.recipient)
+      savePending(loadPending().filter((p) => p.key !== key))
+      if (req.reference?.[0]) settled.current.add(key)
       setPaid(true)
       setMsg('Paid. Signature ' + sig.slice(0, 16) + '…')
     } catch (e) {
-      setMsg('Payment not sent: ' + (e as Error).message)
+      if (asked && !walletRefused(e)) {
+        setMsg('The wallet did not answer, so the payment may still have gone through. Do not pay again yet: ShieldPay is checking the network. It takes up to two minutes.')
+        return
+      }
+      if (asked) savePending(loadPending().filter((p) => p.key !== key))
+      setMsg('Payment not sent: ' + (walletRefused(e) && !/NOT_FOUND/.test(String((e as { code?: unknown }).code)) ? 'you declined it in the wallet.' : plainError(e)))
     } finally {
       payingNow.current = false
       setPaying(false)
@@ -112,7 +166,7 @@ export function PayFeature() {
           {check.reasons.map((r) => <Text key={r} className="text-sm text-foreground">• {r}</Text>)}
           {quote ? <Text className="text-xs text-muted">{CG_ATTRIBUTION}</Text> : null}
           {wallet.account ? (
-            check.payable && !paid ? <Button isDisabled={paying} onPress={pay}><Button.Label>{paying ? 'Waiting for the wallet…' : 'Pay with my wallet'}</Button.Label></Button> : null
+            check.payable && !paid && !waiting ? <Button isDisabled={paying} onPress={pay}><Button.Label>{paying ? 'Waiting for the wallet…' : 'Pay with my wallet'}</Button.Label></Button> : null
           ) : (
             <WalletUiConnectButton connect={wallet.connect} size="lg">Connect Wallet to pay</WalletUiConnectButton>
           )}
