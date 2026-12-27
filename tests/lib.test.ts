@@ -6,12 +6,12 @@ import { buildPayUrl, isPayeeAddress, parsePayUrl } from '../src/features/pay/li
 import { checkRequest } from '../src/features/pay/lib/guard.ts'
 import { tokenAmount, fetchQuote, parseFiatAmount } from '../src/features/pay/lib/prices.ts'
 import { overHourlyLimit } from '../src/features/pay/lib/hourly-limit.ts'
-import { checkTx, findPayment, settlePending } from '../src/features/pay/lib/verify-payment.ts'
+import { checkTx, findPayment, MEMO_PROGRAMS, settlePending } from '../src/features/pay/lib/verify-payment.ts'
 import { plainError, walletRefused } from '../src/features/pay/lib/pay-outcome.ts'
 import { signReceipt, verifyReceipt } from '../src/features/pay/lib/receipt.ts'
 
 const A = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
-const memoIx = (...m: string[]) => m.map((parsed) => ({ programId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', parsed }))
+const memoIx = (...m: string[]) => m.map((parsed) => ({ programId: 'Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH', parsed }))
 const R = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 
 test('pay link round trip and strict parsing', () => {
@@ -241,4 +241,13 @@ test('tricky links and hidden letters', () => {
   assert.equal(parsePayUrl(`solana:${A}?amount=1&memo=a=b`).memo, 'a=b')
   const q = { fiat: 'usd' as const, sol: 150, usdc: 1, solUsd: 150, at: 0 }
   for (const m of ['Cl\u200baim your prize', 'air\u2060drop', 'Ｃｌａｉｍ']) assert.equal(checkRequest({ recipient: A, amount: 0.1, message: m }, q, [A]).payable, false)
+})
+
+test('the memo of a real ShieldPay payment is accepted, whichever official Memo program wrote it', () => {
+  // Настоящая оплата в devnet, 24.12.2026: TwzpJkehWsM24FMkGcV8qjXwsHr1McZXgkRzFRwJoiPQ5bDnYmYuoPDohZZQ6sk2jytqBf8aM4EfRdtkCvL9eXw
+  const shop = 'JCYfDrXsYD12JBvzfxGpT3GqKrFRzJc2rrUwS62kYEQS'
+  const real = (programId: string) => ({ meta: { err: null, preBalances: [8e7, 0], postBalances: [8e7 - 66248000, 66248000] }, transaction: { message: {
+    accountKeys: [{ pubkey: 'C3xwybwgeCzMQsokpEADpLz8YE8WmdCFDE1Bxyzmyqtf', signer: true }, { pubkey: shop, signer: false }], instructions: [{ programId, parsed: 'ShieldPay aee3aeff05ee' }] } } })
+  for (const id of MEMO_PROGRAMS) assert.equal(checkTx(real(id), shop, 0.066248, 'ShieldPay aee3aeff05ee').ok, true, id)
+  assert.equal(checkTx(real('Evi1111111111111111111111111111111111111111'), shop, 0.066248, 'ShieldPay aee3aeff05ee').ok, false)
 })

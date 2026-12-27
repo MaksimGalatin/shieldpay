@@ -32,7 +32,8 @@ interface SigInfo {
   memo?: string | null
 }
 
-const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
+/** Официальные программы Memo: новую вызывает наша библиотека, прежние — кошельки, которые сами собирают платёж по QR. */
+export const MEMO_PROGRAMS = ['Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH', 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']
 /** Начало memo любого счёта ShieldPay: по нему видно сделку, которая хочет закрыть сразу несколько счетов. */
 const INVOICE = 'ShieldPay '
 const PAGE = 1000
@@ -43,7 +44,7 @@ const READS = 25
 /** Тексты настоящих memo: только инструкции программы Memo. Журнал сделки может написать что угодно любая программа. */
 function memosOf(tx: ParsedTx): string[] {
   const all = [...(tx.transaction.message.instructions ?? []), ...(tx.meta?.innerInstructions ?? []).flatMap((x) => x.instructions)]
-  return all.filter((x) => x.programId === MEMO_PROGRAM && typeof x.parsed === 'string').map((x) => x.parsed as string)
+  return all.filter((x) => !!x.programId && MEMO_PROGRAMS.includes(x.programId) && typeof x.parsed === 'string').map((x) => x.parsed as string)
 }
 
 /** Все сделки адреса от новых к старым, страницами, до слота `since`. `whole` — дошли ли до конца. */
