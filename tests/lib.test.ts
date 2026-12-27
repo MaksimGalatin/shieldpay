@@ -11,6 +11,7 @@ import { plainError, walletRefused } from '../src/features/pay/lib/pay-outcome.t
 import { signReceipt, verifyReceipt } from '../src/features/pay/lib/receipt.ts'
 
 const A = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
+const memoIx = (...m: string[]) => m.map((parsed) => ({ programId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', parsed }))
 const R = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 
 test('pay link round trip and strict parsing', () => {
@@ -64,8 +65,8 @@ test('the till says so when the network is a test one', async () => {
 
 test('merchant check: payee swap, underpay, memo, failed tx', () => {
   const tx = (keys: string[], pre: number[], post: number[], logs: string[], err: unknown = null) => ({
-    meta: { err, preBalances: pre, postBalances: post, logMessages: logs },
-    transaction: { message: { accountKeys: keys.map((k) => ({ pubkey: k })) } } })
+    meta: { err, preBalances: pre, postBalances: post },
+    transaction: { message: { accountKeys: keys.map((k) => ({ pubkey: k })), instructions: memoIx(...logs) } } })
   const memo = 'ShieldPay ab12'
   assert.equal(checkTx(tx(['P', A], [5e9, 0], [4.8e9, 0.2e9], [memo]), A, 0.2, memo).ok, true)
   assert.match(checkTx(tx(['P', R], [5e9, 0], [4.8e9, 0.2e9], [memo]), A, 0.2, memo).reasons[0], /payee swap/)
@@ -87,8 +88,8 @@ test('a token request or a request without an amount is never payable in SOL', (
 test('junk transactions with the same reference do not hide the real payment', async () => {
   const memo = 'ShieldPay ab12'
   const tx = (to: string, lamports: number, log: string) => ({ blockTime: 1_800_000_000, meta: { err: null, preBalances: [5e9, 0], postBalances: [5e9 - lamports, lamports], logMessages: [log] },
-    transaction: { message: { accountKeys: [{ pubkey: 'P' }, { pubkey: to }] } } })
-  const chain: Record<string, unknown> = { junk1: tx(R, 1, 'x'), junk2: tx(A, 1, 'x'), real: tx(A, 0.2e9, `Program log: Memo (len 14): "${memo}"`) }
+    transaction: { message: { accountKeys: [{ pubkey: 'P' }, { pubkey: to }], instructions: memoIx(log) } } })
+  const chain: Record<string, unknown> = { junk1: tx(R, 1, 'x'), junk2: tx(A, 1, 'x'), real: tx(A, 0.2e9, memo) }
   const rpc = (order: string[]) => (async (_u: unknown, o: { body: string }) => {
     const { method, params } = JSON.parse(o.body)
     return { json: async () => ({ result: method === 'getSignaturesForAddress' ? order.map((s) => ({ signature: s, err: s === 'failed' ? {} : null })) : chain[params[0]] }) }
@@ -98,7 +99,7 @@ test('junk transactions with the same reference do not hide the real payment', a
     assert.equal(r.ok, true); assert.equal(r.signature, 'real'); assert.equal(r.paidAt, 1_800_000_000_000)
   }
   assert.equal((await findPayment('http://x', 'ref', A, 0.2, memo, rpc(['junk1', 'junk2']))).ok, false)
-  assert.equal(checkTx(tx(A, 0.2e9, `"${memo}"`) as never, A, 0.2, 'ShieldPay ab1').ok, false)
+  assert.equal(checkTx(tx(A, 0.2e9, memo) as never, A, 0.2, 'ShieldPay ab1').ok, false)
 })
 
 test('a receipt is accepted only with the key the shop gave separately', () => {
@@ -149,22 +150,25 @@ test('a lost wallet answer is not a refusal: the network decides, and Pay return
   const memo = 'ShieldPay ab12'
   const W = 'Payer1111111111111111111111111111111111111'
   const p = { key: 'ref', cluster: 'solana:devnet', payer: W, reference: 'ref', recipient: A, amount: 0.2, memo, sinceSlot: 500, lastValid: 1000 }
-  const tx = (slot: number, signer = W, got = 0.2e9, err: unknown = null) => ({ slot, err, meta: { err, preBalances: [5e9, 0], postBalances: [5e9 - got, got], logMessages: [`Program log: Memo (len 14): "${memo}"`] },
-    transaction: { message: { accountKeys: [{ pubkey: signer, signer: true }, { pubkey: A, signer: false }] } } })
+  const tx = (slot: number, signer = W, got = 0.2e9, err: unknown = null) => ({ slot, err, meta: { err, preBalances: [5e9, 0], postBalances: [5e9 - got, got] },
+    transaction: { message: { accountKeys: [{ pubkey: signer, signer: true }, { pubkey: A, signer: false }], instructions: memoIx(memo) } } })
   const asked: { method: string; params: { minContextSlot?: number }[] }[] = []
   const net = (height: number, txs: (ReturnType<typeof tx> | null)[]) => (async (_u: unknown, o: { body: string }) => {
     const q = JSON.parse(o.body); asked.push(q)
     return { json: async () => ({ result: q.method === 'getEpochInfo' ? { absoluteSlot: height + 7, blockHeight: height }
       : q.method === 'getSignaturesForAddress' ? txs.map((x, i) => ({ signature: 's' + i, err: x?.err ?? null, slot: x?.slot ?? 600 })) : txs[Number(q.params[0].slice(1))] }) }
   }) as unknown as typeof fetch
-  const settle = (height: number, txs: (ReturnType<typeof tx> | null)[], q = p) => settlePending('http://x', q, net(height, txs))
+  // Свой адрес узла у каждого случая: в сети одна подпись — это всегда одна и та же сделка.
+  let node = 0
+  const settle = (height: number, txs: (ReturnType<typeof tx> | null)[], q = p) => settlePending('http://x' + node++, q, net(height, txs))
   assert.deepEqual(await settle(900, []), { state: 'waiting' })
   assert.deepEqual(await settle(1032, []), { state: 'waiting' })                                   // запас 32 блока
   assert.deepEqual(await settle(1033, []), { state: 'free' })
   assert.equal(asked[0].method, 'getEpochInfo'); assert.equal(asked[1].params[1].minContextSlot, 907)  // отставший узел не отвечает
   assert.deepEqual(await settle(5000, [tx(600)]), { state: 'paid', signature: 's0' })
   // 24.12.2026, проверка на телефоне: платёж прошёл, магазин получил «не то», а экран писал «не был сделан, платите снова».
-  assert.deepEqual(await settle(5000, [tx(600, W, 0)]), { state: 'paid', signature: 's0' })
+  // И «оплачено» тоже неправда: магазин ничего не получил. Поэтому отдельный ответ — «ушло не так».
+  assert.deepEqual(await settle(5000, [tx(600, W, 0)]), { state: 'mismatch', signature: 's0' })
   assert.deepEqual(await settle(5000, [tx(600, 'Stranger')]), { state: 'free' })                    // чужая сделка с тем же reference
   assert.deepEqual(await settle(5000, [tx(600, W, 0.2e9, { InstructionError: 1 })]), { state: 'free' }) // сделка не прошла
   assert.deepEqual(await settle(5000, [null]), { state: 'waiting' })                                // видна, но ещё не читается
@@ -182,4 +186,59 @@ test('errors are shown in plain words', () => {
   assert.match(plainError(new TypeError('Network request failed')), /^No connection/)
   assert.equal(plainError(new Error('java.lang.IllegalStateException: broken')), 'broken')
   assert.equal(plainError(undefined), 'Something went wrong. Try again.')
+})
+
+// 27.12.2026: находки внешнего разбора ShieldPay 1.0.4.
+const pageRpc = (sigs: { signature: string; slot: number; err: null; memo?: string }[], chain: Record<string, unknown>, height = 5000) => (async (_u: unknown, o: { body: string }) => {
+  const { method, params } = JSON.parse(o.body)
+  const from = params[1]?.before ? sigs.findIndex((s) => s.signature === params[1].before) + 1 : 0
+  return { json: async () => ({ result: method === 'getEpochInfo' ? { absoluteSlot: height + 7, blockHeight: height } : method === 'getSignaturesForAddress' ? sigs.slice(from, from + params[1].limit) : (chain[params[0]] ?? null) }) }
+}) as unknown as typeof fetch
+const pay = (to: string, sol: number, memos: string[], logs: string[] = []) => ({ blockTime: 1, meta: { err: null, preBalances: [5e9, 0], postBalances: [5e9 - sol * 1e9, sol * 1e9], logMessages: logs },
+  transaction: { message: { accountKeys: [{ pubkey: 'P', signer: true }, { pubkey: to, signer: false }], instructions: memoIx(...memos) } } })
+
+test('one transfer never closes two invoices, and log text is not a memo', () => {
+  const two = pay(A, 0.2, ['ShieldPay a1', 'ShieldPay b2'])
+  assert.match(checkTx(two, A, 0.2, 'ShieldPay a1').reasons.join(), /more than one invoice/)
+  assert.equal(checkTx(two, A, 0.2, 'ShieldPay b2').ok, false)
+  assert.equal(checkTx(pay(A, 0.2, ['ShieldPay a1', 'thanks']), A, 0.2, 'ShieldPay a1').ok, true)
+  assert.equal(checkTx(pay(A, 0.2, [], ['Program log: REFUND NOT ShieldPay a1!!', 'Program log: Memo (len 12): "ShieldPay a1"']), A, 0.2, 'ShieldPay a1').ok, false)
+  assert.equal(checkTx(pay(A, 0.2, ['REFUND ShieldPay a1']), A, 0.2, 'ShieldPay a1').ok, false)
+  const inner = { ...pay(A, 0.2, []), meta: { ...pay(A, 0.2, []).meta, innerInstructions: [{ instructions: memoIx('ShieldPay a1') }] } }
+  assert.equal(checkTx(inner, A, 0.2, 'ShieldPay a1').ok, true)
+})
+
+test('junk only delays the real payment, it never hides it', async () => {
+  const chain: Record<string, unknown> = { real: pay(A, 1, ['ShieldPay j1']) }
+  const junk = Array.from({ length: 1100 }, (_, i) => { chain['x' + i] = pay(R, 0, []); return { signature: 'x' + i, slot: 700, err: null } })
+  const sigs = [...junk.slice(0, 1050), { signature: 'real', slot: 600, err: null, memo: '[12] ShieldPay j1' }, ...junk.slice(1050)]
+  assert.equal((await findPayment('http://junk1', 'ref', A, 1, 'ShieldPay j1', pageRpc(sigs, chain))).signature, 'real')
+  // Узел не отдал поле memo, а мусор старше оплаты: каждый опрос продвигается дальше.
+  const blind = [{ signature: 'real', slot: 900, err: null }, ...junk.slice(0, 60)]
+  let polls = 0, ok = false
+  while (!ok && polls < 10) { polls++; ok = (await findPayment('http://junk2', 'ref', A, 1, 'ShieldPay j1', pageRpc(blind, chain))).ok }
+  assert.equal(ok, true); assert.equal(polls, 3)
+})
+
+test('the buyer sees "paid" only when the shop was paid, and one unreadable transaction does not hide it', async () => {
+  const p = { key: 'k', cluster: 'solana:mainnet', payer: 'P', reference: 'ref', recipient: A, amount: 1, memo: 'ShieldPay c3', sinceSlot: 500, lastValid: 1000 }
+  const s = (...n: string[]) => n.map((signature) => ({ signature, slot: 600, err: null }))
+  assert.deepEqual(await settlePending('http://s1', p, pageRpc(s('evil'), { evil: pay(R, 1, []) })), { state: 'mismatch', signature: 'evil' })
+  assert.deepEqual(await settlePending('http://s2', p, pageRpc(s('gone', 'real'), { real: pay(A, 1, ['ShieldPay c3']) })), { state: 'paid', signature: 'real' })
+  assert.deepEqual(await settlePending('http://s3', p, pageRpc(s('gone'), {})), { state: 'waiting' })
+  const busy = Array.from({ length: 150 }, (_, i) => ({ signature: 'b' + i, slot: 600, err: null }))
+  const own = { ...p, reference: undefined }, chain: Record<string, unknown> = { real: pay(A, 1, ['ShieldPay c3']) }
+  for (const b of busy) chain[b.signature] = pay(R, 0.1, [])
+  let r = await settlePending('http://s4', own, pageRpc([...s('real'), ...busy], chain)), n = 1
+  while (r.state === 'waiting' && n < 20) { r = await settlePending('http://s4', own, pageRpc([...s('real'), ...busy], chain)); n++ }
+  assert.equal(r.state, 'paid')
+})
+
+test('tricky links and hidden letters', () => {
+  assert.throws(() => parsePayUrl('solana:' + 'z'.repeat(44) + '?amount=1'), /not a Solana address/)
+  assert.throws(() => parsePayUrl(`solana:${A}?amount=1?amount=9`), /question marks/)
+  assert.equal(parsePayUrl(`solana:${A}?amount=1&spl%2Dtoken=${R}`).splToken, R)
+  assert.equal(parsePayUrl(`solana:${A}?amount=1&memo=a=b`).memo, 'a=b')
+  const q = { fiat: 'usd' as const, sol: 150, usdc: 1, solUsd: 150, at: 0 }
+  for (const m of ['Cl\u200baim your prize', 'air\u2060drop', 'Ｃｌａｉｍ']) assert.equal(checkRequest({ recipient: A, amount: 0.1, message: m }, q, [A]).payable, false)
 })

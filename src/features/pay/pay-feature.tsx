@@ -34,6 +34,9 @@ const remember = (payee: string) => book.set('known', JSON.stringify([payee, ...
 const loadPending = (): Pending[] => JSON.parse(book.getString('pending') ?? '[]') as Pending[]
 const keyOf = (r: PayRequest) => r.reference?.[0] ?? `${r.recipient}|${r.amount}|${r.memo ?? ''}`
 
+// Одна и та же ссылка в тестовой и в настоящей сети — разные платежи.
+const paidKey = (cluster: string, key: string) => `${cluster}|${key}`
+
 export function PayFeature() {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
@@ -67,10 +70,15 @@ export function PayFeature() {
         for (const p of pending.filter((x) => x.cluster === cluster.id)) {
           const r = await settlePending(cluster.url, p).catch(() => null)
           if (!r || r.state === 'waiting') continue
-          savePending(loadPending().filter((x) => x.key !== p.key))
-          if (r.state === 'paid') { settled.current.add(p.key); remember(p.recipient) }
+          savePending(loadPending().filter((x) => x.key !== p.key || x.cluster !== p.cluster))
+          if (r.state === 'paid') { settled.current.add(paidKey(p.cluster, p.key)); remember(p.recipient) }
           if (current.current && current.current !== p.key) continue
           if (current.current && r.state === 'paid') setPaid(true)
+          if (r.state === 'mismatch') {
+            setReq(null); setCheck(null)
+            setMsg(`Your wallet sent a payment for this invoice, but the shop did not receive ${p.amount} SOL. Do not pay again yet: open signature ${(r.signature ?? '').slice(0, 16)}… in your wallet history and talk to the shop.`)
+            continue
+          }
           setMsg(r.state === 'paid' ? `Paid ${p.amount} SOL: the network has confirmed it. Signature ${(r.signature ?? '').slice(0, 16)}…`
             : `The payment of ${p.amount} SOL was not made: the network has no such payment, and the wallet can no longer send it. You can pay again.`)
         }
@@ -90,7 +98,7 @@ export function PayFeature() {
       const q = await fetchQuote(guessFiat()).catch(() => null)
       if (turn !== lastInspect.current) return
       setReq(r); setQuote(q); setCheck(checkRequest(r, q, known()))
-      if (r.reference?.[0] && settled.current.has(r.reference[0])) { setPaid(true); setMsg('You have already paid this invoice.') } else setMsg('')
+      if (r.reference?.[0] && settled.current.has(paidKey(cluster.id, r.reference[0]))) { setPaid(true); setMsg('You have already paid this invoice.') } else setMsg('')
     } catch (e) {
       setReq(null); setCheck(null); setMsg('Not a safe payment link: ' + plainError(e))
     }
@@ -109,7 +117,7 @@ export function PayFeature() {
       // The same invoice may have been paid before the app was closed: ask the network first.
       if (req.reference?.[0]) {
         const before = await findPayment(cluster.url, req.reference[0], req.recipient, req.amount, req.memo ?? '')
-        if (before.ok) { settled.current.add(key); setPaid(true); setMsg('This invoice is already paid. Do not pay again.'); return }
+        if (before.ok) { settled.current.add(paidKey(cluster.id, key)); setPaid(true); setMsg('This invoice is already paid. Do not pay again.'); return }
       }
       const { context: { slot }, value: bh } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
       const signer = wallet.getTransactionSigner(wallet.account.address, slot)
@@ -120,7 +128,7 @@ export function PayFeature() {
         (m) => appendTransactionMessageInstructions(paymentInstructions(signer, req.recipient, req.amount!, req.reference?.[0], req.memo), m),
       )
       assertIsTransactionMessageWithSingleSendingSigner(message)
-      savePending([...loadPending().filter((p) => p.key !== key), { key, cluster: cluster.id, payer: String(wallet.account.address), reference: req.reference?.[0], recipient: req.recipient, amount: req.amount, memo: req.memo ?? '', sinceSlot: Number(slot), lastValid: Number(bh.lastValidBlockHeight) }])
+      savePending([...loadPending().filter((p) => p.key !== key || p.cluster !== cluster.id), { key, cluster: cluster.id, payer: String(wallet.account.address), reference: req.reference?.[0], recipient: req.recipient, amount: req.amount, memo: req.memo ?? '', sinceSlot: Number(slot), lastValid: Number(bh.lastValidBlockHeight) }])
       asked = true
       const sig = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
       // Подпись — ещё не оплата: «Paid» говорит сеть, а не кошелёк. Запись остаётся, исход принесёт опрос выше.
@@ -130,7 +138,7 @@ export function PayFeature() {
         setMsg('The wallet did not answer, so the payment may still have gone through. Do not pay again yet: ShieldPay is checking the network. It takes a few minutes at most.')
         return
       }
-      if (asked) savePending(loadPending().filter((p) => p.key !== key))
+      if (asked) savePending(loadPending().filter((p) => p.key !== key || p.cluster !== cluster.id))
       setMsg('Payment not sent: ' + (walletRefused(e) && !/NOT_FOUND/.test(String((e as { code?: unknown }).code)) ? 'you declined it in the wallet.' : plainError(e)))
     } finally {
       payingNow.current = false

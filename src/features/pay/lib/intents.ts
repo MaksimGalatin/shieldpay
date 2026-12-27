@@ -70,7 +70,8 @@ export function confirm(id: string, signature: string, cluster: string, paidAt =
   const list = expireOld()
   const it = list.find((x) => x.id === id)
   if (!it) throw new Error('unknown intent')
-  if (it.cluster && it.cluster !== cluster) throw new Error(`this invoice belongs to ${it.cluster}, not ${cluster}`)
+  // Счёт без сети (старая запись) не закрывается: иначе его закрыли бы тестовые монеты.
+  if (it.cluster !== cluster) throw new Error(`this invoice belongs to ${it.cluster ?? 'an unknown network'}, not ${cluster}`)
   if (it.state === 'CONFIRMED') throw new Error('intent is CONFIRMED: cannot be paid again')
   if (paidAt > it.expires) throw new Error('paid after the invoice expired: check it with the customer')
   if (list.some((x) => x.signature === signature)) throw new Error('this transaction already paid another intent')

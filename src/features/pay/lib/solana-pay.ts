@@ -40,23 +40,28 @@ export function parsePayUrl(text: string): PayRequest {
   const s = String(text).trim()
   if (!/^solana:/i.test(s)) throw new Error('not a Solana Pay link')
   const body = s.slice(7)
-  const [recipient, query = ''] = body.split('?')
-  if (!B58.test(recipient)) throw new Error('recipient is not a Solana address')
+  const cut = body.indexOf('?')
+  const recipient = cut < 0 ? body : body.slice(0, cut)
+  const query = cut < 0 ? '' : body.slice(cut + 1)
+  if (query.includes('?')) throw new Error('the link has two question marks')
+  if (!isPayeeAddress(recipient)) throw new Error('recipient is not a Solana address')
   const out: PayRequest = { recipient, reference: [] }
   const seen = new Set<string>()
   for (const part of query.split('&').filter(Boolean)) {
-    const [k, v = ''] = part.split('=')
-    const val = decodeURIComponent(v)
+    const eq = part.indexOf('=')
+    // Имя поля тоже раскодируется: «spl%2Dtoken» — это запрос токена, а не незнакомое поле.
+    const k = decodeURIComponent(eq < 0 ? part : part.slice(0, eq))
+    const val = eq < 0 ? '' : decodeURIComponent(part.slice(eq + 1))
     if (k !== 'reference' && seen.has(k)) throw new Error(`"${k}" is given twice`)
     seen.add(k)
     if (k === 'amount') {
       if (!/^\d+(\.\d{1,9})?$/.test(val)) throw new Error('amount is not a plain positive number')
       out.amount = Number(val)
     } else if (k === 'spl-token') {
-      if (!B58.test(val)) throw new Error('spl-token is not a mint address')
+      if (!isPayeeAddress(val)) throw new Error('spl-token is not a mint address')
       out.splToken = val
     } else if (k === 'reference') {
-      if (!B58.test(val)) throw new Error('reference is not an address')
+      if (!isPayeeAddress(val)) throw new Error('reference is not an address')
       out.reference!.push(val)
     } else if (k === 'label') out.label = val
     else if (k === 'message') out.message = val

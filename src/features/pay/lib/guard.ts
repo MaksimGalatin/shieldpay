@@ -23,7 +23,8 @@ export function checkRequest(req: PayRequest, quote: Quote | null, known: string
     if (req.amount * quote.solUsd > maxUsd) { bump('careful'); reasons.push(`large payment: ${fiatTotal} ${quote.fiat.toUpperCase()} (more than ${maxUsd} USD)`) }
   }
   if (!known.includes(req.recipient)) { bump('careful'); reasons.push('first payment to this address: check the shop name and the address') }
-  const text = `${req.label ?? ''} ${req.message ?? ''} ${req.memo ?? ''}`.toLowerCase()
+  // Невидимые знаки внутри слова («Cl·aim») прятали бы мошеннический текст от проверки.
+  const text = `${req.label ?? ''} ${req.message ?? ''} ${req.memo ?? ''}`.normalize('NFKC').replace(/[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').toLowerCase()
   if (/seed|private key|recovery phrase|airdrop|claim|verify your wallet/.test(text)) { bump('danger'); reasons.push('the request text asks for secrets or promises free tokens: a scam pattern') }
   if (!reasons.length) reasons.push('known recipient, plain SOL payment within your limit')
   return { level, payable: level !== 'danger' && !req.splToken && req.amount != null && req.amount > 0, fiatTotal, reasons }
