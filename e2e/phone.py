@@ -130,6 +130,8 @@ press('^Receive$'); ok = find('^CONFIRMED$', 40); shot('6_confirmed')
 check('касса подтвердила настоящую оплату', ok, [t for t in texts() if 'receipt' in t or 'Paid in full' in t])
 
 # 3. Атака: два счёта в одном переводе и 26 пустых сделок с ключом счёта
+press('^Wallet$'); press('^Disconnect')  # с подключённым кошельком касса выставляет счёт на него, а не на адрес магазина
+if find('^Connect Wallet$', 8) is None: press('^Disconnect')
 url, lam, note, ref = invoice('7_second_invoice')
 shop = Pubkey.from_string(SHOP)
 say('два счёта одной сделкой', push([move(shop, lam, ref), memo(note), memo('ShieldPay другойсчёт')]))
