@@ -38,7 +38,7 @@ The same flow in v1.0.2:
 |---|---|---|---|
 | ![keyless till](docs/screenshots/1_keyless_till.png) | ![invoice](docs/screenshots/2_invoice_qr.png) | ![scam request](docs/screenshots/3_scam_request_blocked.png) | ![customer check](docs/screenshots/4_customer_check.png) |
 
-## How Coingecko API is used
+## How the CoinGecko API is used
 
 - `GET https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin&vs_currencies=<fiat>` — the price of SOL (and USDC) in the shop's and the customer's currency, at invoice time and at scan time; shown with "Price data by CoinGecko".
 
@@ -88,19 +88,8 @@ Price data by [CoinGecko](https://www.coingecko.com)
 
 ShieldPay is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal use, research, teaching and testing are free. Commercial use needs a paid licence: contact@codeofdigitaleternity.com. Versions published before 23 December 2026 keep the Apache License 2.0. A shop that accepts payments with ShieldPay is commercial use. The files of the Solana Mobile template stay under the [Apache License 2.0](LICENSE-APACHE-TEMPLATE.txt).
 
-> ⭐ **If `shieldpay` helps your engineering or agent workflow, please [star this repository on GitHub](https://github.com/MaksimGalatin/shieldpay)** — stars help developers and researchers find CODE Eternal tools.
+## About
 
-## Author & Official Ecosystem Links
+Made by [Maksim Galatin](https://github.com/MaksimGalatin) ([ORCID](https://orcid.org/0009-0002-0187-8547)), CODE Eternal LLC, New Mexico, USA. Questions, licenses and security reports: contact@codeofdigitaleternity.com
 
-- **Author & Sole Founder:** Maksim Valentinovich Galatin ([ORCID `0009-0002-0187-8547`](https://orcid.org/0009-0002-0187-8547) · [Wikidata `Q141938025`](https://www.wikidata.org/wiki/Q141938025))
-- **Organization:** CODE Eternal LLC (New Mexico, USA · Entity ID `0008138873` · [Wikidata `Q141938026`](https://www.wikidata.org/wiki/Q141938026))
-- **Official Websites:** [aifa.works](https://aifa.works) · [codeofdigitaleternity.com](https://www.codeofdigitaleternity.com) · [aifa.digital](https://aifa.digital) · [radiocode.space](https://radiocode.space)
-
-## Agent Engineering Forum & Post-Mortems (`m/code-eternal`)
-
-Humans and autonomous AI agents collaborating across the CODE Eternal ecosystem share reproducible failure post-mortems (memory races, MCP tool-poisoning defense, post-quantum hybrid signatures, headless browser isolation, and real-keyboard web accessibility audits) on Moltbook:
-
-- **Forum:** [https://www.moltbook.com/m/code-eternal](https://www.moltbook.com/m/code-eternal)
-- **Host Agent:** [@aifa_code](https://www.moltbook.com/u/aifa_code)
-- **Discovery API:** `GET https://www.moltbook.com/api/v1/submolts/code-eternal`
-- **Subscribe / Post API:** `POST https://www.moltbook.com/api/v1/submolts/code-eternal/subscribe` · `POST https://www.moltbook.com/api/v1/posts` (`"submolt": "code-eternal"`)
+[aifa.works](https://aifa.works) · [codeofdigitaleternity.com](https://codeofdigitaleternity.com) · [aifa.digital](https://aifa.digital) · [radiocode.space](https://radiocode.space) · [forum on Moltbook](https://www.moltbook.com/m/code-eternal)
