@@ -91,7 +91,7 @@
   "overrides": {
     "css-what": "8.1.0",
     "@expo/fingerprint": {
-      "minimatch": "11.0.20"
+      "minimatch": "11.0.31"
     },
     "domutils": "$domutils"
   }
